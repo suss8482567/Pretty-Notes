@@ -2,7 +2,7 @@ import { installClosedByFallback } from "../../shared/js/html.js";
 import { BUILTIN_TEMPLATES } from "./constants.js";
 import { esc } from "./diff-repair.js";
 import { LAYOUTS } from "./layout-config.js";
-import { formatAiError, getWebGPUInfo, loadClassifier } from "./ai-runtime.js";
+import { ensureWebGpuFailureCaptured, formatAiError, getWebGPUInfo, loadClassifier } from "./ai-runtime.js";
 import { deriveTitle, generateId, saveJSON } from "./storage.js";
 
 export function setupDialogs({
@@ -222,6 +222,7 @@ export function setupDialogs({
       $("tplStatus").textContent = "Best matches moved to the top";
       renderTemplatesList();
     } catch (e) {
+      await ensureWebGpuFailureCaptured("template-match", e);
       $("tplStatus").textContent = formatAiError(e);
     } finally {
       btn.disabled = false;

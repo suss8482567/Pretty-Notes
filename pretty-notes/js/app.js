@@ -2,7 +2,7 @@ import { renderBackendOptions } from "../../shared/js/providers-ui.js";
 import { GLOBAL_KEYS } from "../../shared/js/storage.js";
 import { PROMPTS } from "./constants.js";
 import { buildFinal, chunk, esc, repair } from "./diff-repair.js";
-import { checkAborted, formatAiError, getErrorDebugDetails, getWebGPUInfo, loadClassifier, raceWithAbort, resolveRunner } from "./ai-runtime.js";
+import { checkAborted, ensureWebGpuFailureCaptured, formatAiError, getWebGPUInfo, loadClassifier, raceWithAbort, resolveRunner } from "./ai-runtime.js";
 import { setupDialogs } from "./dialogs.js";
 import { getIconSvg, hydrateIcons } from "./icons.js";
 import { createLiveEditor } from "./live-editor.js";
@@ -1058,16 +1058,17 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
     }
   } catch (e) {
     if (reqId !== activeRequestId) return;
-    if (e.name === "AbortError") {
+    if (e?.name === "AbortError") {
       setStatusMessage("Cancelled.");
     } else {
       const friendly = formatAiError(e);
+      const details = await ensureWebGpuFailureCaptured("ai-action", e);
       setStatusMessage("AI unavailable");
       notifications.notify({
         level: "error",
         title: "AI unavailable",
         message: friendly,
-        details: getErrorDebugDetails(e),
+        details,
         actionLabel: "Open Settings",
         onAction: () => {
           commitActiveEditor();
@@ -1492,15 +1493,16 @@ $("autoclean").onclick = async () => {
     show();
   } catch (e) {
     if (reqId !== activeRequestId) return;
-    if (e.name === "AbortError") {
+    if (e?.name === "AbortError") {
       statusEl.textContent = "Auto cleanup cancelled.";
     } else {
       statusEl.textContent = "AI unavailable";
+      const details = await ensureWebGpuFailureCaptured("autoclean", e);
       notifications.notify({
         level: "error",
         title: "Auto cleanup unavailable",
         message: formatAiError(e),
-        details: getErrorDebugDetails(e),
+        details,
         actionLabel: "Open Settings",
         onAction: () => {
           commitActiveEditor();

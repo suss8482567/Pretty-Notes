@@ -35,6 +35,48 @@ let classifierLabel = "";
 let activeGen = null;
 const genLoadPromises = new Map();
 let tfPromise = null;
+const capturedReportByObj = new WeakMap();
+let lastPrimitiveCapture = { key: "", report: "", ts: 0 };
+
+function errorLookupKey(err) {
+  return String(err?.message || err || "").trim();
+}
+
+function rememberCapturedReport(err, report) {
+  if (!report) return;
+  if (err && typeof err === "object") {
+    capturedReportByObj.set(err, report);
+    try {
+      err.webgpuReport = report;
+    } catch {
+      // Ignore frozen or non-extensible error objects.
+    }
+    return;
+  }
+  const key = errorLookupKey(err);
+  if (key) {
+    lastPrimitiveCapture = { key, report, ts: Date.now() };
+  }
+}
+
+function lookupCapturedReport(err) {
+  if (!err) return "";
+  if (typeof err === "object") {
+    if (capturedReportByObj.has(err)) return capturedReportByObj.get(err) || "";
+    if (typeof err.webgpuReport === "string" && err.webgpuReport.trim()) return err.webgpuReport;
+    return "";
+  }
+  const key = errorLookupKey(err);
+  if (key && lastPrimitiveCapture.key === key && Date.now() - lastPrimitiveCapture.ts < 30000) {
+    return lastPrimitiveCapture.report;
+  }
+  return "";
+}
+
+function summarizeAttemptError(err) {
+  const name = err?.name && err.name !== "Error" ? `${err.name}: ` : "";
+  return `${name}${String(err?.message || err || "Unknown error").trim()}`.slice(0, 300);
+}
 
 export const checkAborted = signal => {
   if (signal?.aborted) throw new DOMException("Cancelled.", "AbortError");
@@ -197,6 +239,7 @@ export async function loadClassifier(onStatus, signal = null) {
 
       let model;
       let usedDtype = candidates[0].dtype;
+      const attempts = [];
       for (let i = 0; i < candidates.length; i++) {
         try {
           usedDtype = candidates[i].dtype;
@@ -208,7 +251,15 @@ export async function loadClassifier(onStatus, signal = null) {
           });
           break;
         } catch (e) {
-          if (i === candidates.length - 1) throw e;
+          attempts.push({
+            device: candidates[i].device,
+            dtype: candidates[i].dtype,
+            error: summarizeAttemptError(e)
+          });
+          if (i === candidates.length - 1) {
+            e && typeof e === "object" && attempts.length && (e.__webgpuAttempts = attempts);
+            throw e;
+          }
         }
       }
 
@@ -244,7 +295,8 @@ export async function loadClassifier(onStatus, signal = null) {
         classifierSignature = "";
       }
       if (e?.name !== "AbortError" && isWebGpuError(e)) {
-        await captureWebGpuFailure("classifier-load", e);
+        const attempts = e && typeof e === "object" && Array.isArray(e.__webgpuAttempts) ? e.__webgpuAttempts : null;
+        await captureWebGpuFailure("classifier-load", e, { attempts });
       }
       throw e;
     });
@@ -253,33 +305,59 @@ export async function loadClassifier(onStatus, signal = null) {
   return raceWithAbort(classifierPromise, signal);
 }
 
-async function captureWebGpuFailure(stage, err) {
+async function captureWebGpuFailure(stage, err, { attempts = null } = {}) {
+  const safeAttempts = Array.isArray(attempts)
+    ? attempts
+    : (err && typeof err === "object" && Array.isArray(err.__webgpuAttempts) ? err.__webgpuAttempts : null);
+
+  // Persist initial failure record synchronously before awaiting probeWebGPU so
+  // pn_webgpu_last_error is never lost if probing hangs, fails, or is interrupted.
+  let record = buildWebGpuFailureRecord({ stage, error: err, probe: null, attempts: safeAttempts });
+  let report = formatWebGpuReport(record);
+  saveWebGpuLastError(record);
+  rememberCapturedReport(err, report);
+
   try {
     const probe = await probeWebGPU({ timeoutMs: 1500, checkDevice: false });
-    const record = buildWebGpuFailureRecord({ stage, error: err, probe });
+    record = buildWebGpuFailureRecord({ stage, error: err, probe, attempts: safeAttempts });
+    report = formatWebGpuReport(record);
     saveWebGpuLastError(record);
-    const report = formatWebGpuReport(record);
-    if (err && typeof err === "object") {
-      try {
-        err.webgpuReport = report;
-      } catch {
-        // Ignore non-extensible error objects.
-      }
-    }
+    rememberCapturedReport(err, report);
+  } catch (probeErr) {
+    record = buildWebGpuFailureRecord({
+      stage,
+      error: err,
+      probe: null,
+      attempts: safeAttempts,
+      probeError: String(probeErr?.message || probeErr || "")
+    });
+    report = formatWebGpuReport(record);
+    saveWebGpuLastError(record);
+    rememberCapturedReport(err, report);
+  }
+
+  try {
     if (globalThis.console?.groupCollapsed) {
-      console.groupCollapsed(`[WebGPU] ${record.stage}: ${probe.summary || record.errorMessage}`);
+      console.groupCollapsed(`[WebGPU] ${record.stage}: ${record.probe?.summary || record.errorMessage}`);
       console.info(report);
       console.groupEnd();
     }
-    return report;
   } catch {
-    return "";
+    // Ignore console errors.
   }
+  return report;
 }
 
 export function getErrorDebugDetails(err) {
-  if (err && typeof err === "object" && typeof err.webgpuReport === "string" && err.webgpuReport.trim()) {
-    return err.webgpuReport;
+  return lookupCapturedReport(err);
+}
+
+export async function ensureWebGpuFailureCaptured(stage, err) {
+  if (!err || err?.name === "AbortError") return "";
+  const existing = lookupCapturedReport(err);
+  if (existing) return existing;
+  if (isWebGpuError(err)) {
+    return captureWebGpuFailure(stage, err);
   }
   return "";
 }
@@ -305,10 +383,11 @@ export async function getWebGPUInfo() {
   return { hasF16: adapter.features.has("shader-f16") };
 }
 
-export async function loadGen(key, signal, onStatus) {
+export async function loadGen(key, signal, onStatus, options = {}) {
   checkAborted(signal);
+  const tfLoader = typeof options.tfLoader === "function" ? options.tfLoader : getTF;
   const M = WEBGPU_MODELS[key];
-  if (activeGen?.key === key) {
+  if (!options.bypassCache && activeGen?.key === key) {
     recordDownloadedModel({ id: M.id, key, label: M.label, kind: "webgpu" });
     return activeGen.fn;
   }
@@ -317,8 +396,9 @@ export async function loadGen(key, signal, onStatus) {
     if (!signal?.aborted) onStatus?.(msg);
   };
 
-  let task = genLoadPromises.get(key);
+  let task = options.bypassCache ? null : genLoadPromises.get(key);
   if (!task) {
+    let lastAttempts = null;
     task = (async () => {
       const { hasF16 } = await getWebGPUInfo();
       navigator.storage?.persist?.();
@@ -334,7 +414,7 @@ export async function loadGen(key, signal, onStatus) {
       }
 
       safeStatus("Loading model library…");
-      const T = await getTF();
+      const T = await tfLoader();
       const dtypes = hasF16 ? ["q4f16", "q4"] : ["q4", "q4f16"];
       const tracker = makeProgressTracker(`Downloading ${M.label}`, msg => safeStatus(msg), signal);
       let usedDtype = dtypes[0];
@@ -342,6 +422,7 @@ export async function loadGen(key, signal, onStatus) {
 
       if (!M.qwen) {
         let g;
+        const attempts = [];
         for (let i = 0; i < dtypes.length; i++) {
           try {
             usedDtype = dtypes[i];
@@ -352,7 +433,18 @@ export async function loadGen(key, signal, onStatus) {
             });
             break;
           } catch (e) {
-            if (i === dtypes.length - 1) throw e;
+            attempts.push({ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(e) });
+            if (i === dtypes.length - 1) {
+              if (e && typeof e === "object") {
+                try {
+                  e.__webgpuAttempts = attempts;
+                } catch {
+                  // Ignore frozen errors.
+                }
+              }
+              lastAttempts = attempts;
+              throw e;
+            }
           }
         }
         entry = {
@@ -373,6 +465,13 @@ export async function loadGen(key, signal, onStatus) {
               );
               const res = await raceWithAbort(genPromise, runSignal);
               return res[0].generated_text.at(-1).content;
+            } catch (err) {
+              if (err?.name !== "AbortError") {
+                await captureWebGpuFailure("inference", err, {
+                  attempts: [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }]
+                });
+              }
+              throw err;
             } finally {
               stop?.cleanup();
             }
@@ -381,6 +480,7 @@ export async function loadGen(key, signal, onStatus) {
       } else {
         const tok = await T.AutoTokenizer.from_pretrained(M.id);
         let model;
+        const attempts = [];
         for (let i = 0; i < dtypes.length; i++) {
           try {
             usedDtype = dtypes[i];
@@ -391,7 +491,18 @@ export async function loadGen(key, signal, onStatus) {
             });
             break;
           } catch (e) {
-            if (i === dtypes.length - 1) throw e;
+            attempts.push({ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(e) });
+            if (i === dtypes.length - 1) {
+              if (e && typeof e === "object") {
+                try {
+                  e.__webgpuAttempts = attempts;
+                } catch {
+                  // Ignore frozen errors.
+                }
+              }
+              lastAttempts = attempts;
+              throw e;
+            }
           }
         }
         entry = {
@@ -414,6 +525,13 @@ export async function loadGen(key, signal, onStatus) {
               const out = await raceWithAbort(genPromise, runSignal);
               return tok.batch_decode(out.slice(null, [inp.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0]
                 .replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+            } catch (err) {
+              if (err?.name !== "AbortError") {
+                await captureWebGpuFailure("inference", err, {
+                  attempts: [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }]
+                });
+              }
+              throw err;
             } finally {
               stop?.cleanup();
             }
@@ -436,8 +554,8 @@ export async function loadGen(key, signal, onStatus) {
       return entry.fn;
     })().catch(async e => {
       genLoadPromises.delete(key);
-      if (e?.name !== "AbortError" && isWebGpuError(e)) {
-        await captureWebGpuFailure("model-load", e);
+      if (e?.name !== "AbortError" && !lookupCapturedReport(e)) {
+        await captureWebGpuFailure("model-load", e, { attempts: lastAttempts });
       }
       throw e;
     });
@@ -514,7 +632,16 @@ export async function routeModel(text, signal, onStatus) {
   if (!signal?.aborted) onStatus?.("Routing input…");
 
   const { taskLabels, questions } = buildAutoRoutingQuestions();
-  const [langRes, trickyRes, taskRes] = await raceWithAbort(clf.decide(sample, questions), signal);
+  let decided;
+  try {
+    decided = await raceWithAbort(clf.decide(sample, questions), signal);
+  } catch (err) {
+    if (err?.name !== "AbortError" && isWebGpuError(err)) {
+      await captureWebGpuFailure("classifier-inference", err);
+    }
+    throw err;
+  }
+  const [langRes, trickyRes, taskRes] = decided;
   checkAborted(signal);
 
   const { key, detectedLanguage } = pickAutoModel({

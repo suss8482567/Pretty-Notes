@@ -1,6 +1,7 @@
 export {
   callOpenAICompat,
   checkAborted,
+  ensureWebGpuFailureCaptured,
   formatAiError,
   getBackendDisplayLabel,
   getErrorDebugDetails,

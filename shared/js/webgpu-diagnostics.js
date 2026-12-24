@@ -17,7 +17,12 @@ const WEBGPU_ERROR_PATTERNS = [
 ];
 
 export function isWebGpuError(err) {
-  const raw = String(err?.message || err || "").toLowerCase();
+  const parts = [
+    err?.message,
+    err?.cause?.message,
+    typeof err === "string" ? err : err?.message ? "" : String(err ?? "")
+  ];
+  const raw = parts.filter(Boolean).join(" ").toLowerCase();
   return WEBGPU_ERROR_PATTERNS.some(token => raw.includes(token));
 }
 
@@ -230,15 +235,33 @@ export async function probeWebGPU(options = {}) {
   return snapshot;
 }
 
-export function buildWebGpuFailureRecord({ stage = "unknown", error = null, probe = null } = {}) {
+export function buildWebGpuFailureRecord({
+  stage = "unknown",
+  error = null,
+  probe = null,
+  attempts = null,
+  probeError = ""
+} = {}) {
   const errObj = error instanceof Error ? error : null;
   const rawStack = errObj?.stack ? String(errObj.stack).split("\n").slice(0, 6).join("\n") : "";
+  const cleanAttempts = Array.isArray(attempts)
+    ? attempts.slice(0, 8).map(a => ({
+        device: String(a?.device || "").trim(),
+        dtype: String(a?.dtype || "").trim(),
+        error: String(a?.error || "").trim().slice(0, 300)
+      }))
+    : [];
+  const rawMessage = errObj?.message
+    || (error && typeof error === "object" && "message" in error ? error.message : error)
+    || "Unknown error";
   return {
     ts: new Date().toISOString(),
     stage: String(stage || "unknown"),
-    errorName: errObj?.name || (error ? typeof error : "Error"),
-    errorMessage: String(errObj?.message || error || "Unknown error").trim().slice(0, 600),
+    errorName: errObj?.name || (error && typeof error === "object" && error.name ? String(error.name) : error ? typeof error : "Error"),
+    errorMessage: String(rawMessage).trim().slice(0, 600),
     errorStack: rawStack.slice(0, 900),
+    ...(cleanAttempts.length ? { attempts: cleanAttempts } : {}),
+    ...(probeError ? { probeError: String(probeError).trim().slice(0, 300) } : {}),
     probe: probe || null
   };
 }
@@ -258,6 +281,16 @@ export function formatWebGpuReport(input) {
   if (isFailureRecord) {
     lines.push(`Stage: ${input.stage}`);
     lines.push(`Error: ${input.errorName ? `${input.errorName}: ` : ""}${input.errorMessage || "n/a"}`);
+    if (Array.isArray(input.attempts) && input.attempts.length) {
+      lines.push("Attempts:");
+      for (const a of input.attempts) {
+        const label = [a.device, a.dtype].filter(Boolean).join(" / ") || "default";
+        lines.push(`- ${label}: ${a.error || "failed"}`);
+      }
+    }
+    if (input.probeError) {
+      lines.push(`Probe error: ${input.probeError}`);
+    }
   }
   if (probe) {
     lines.push(`Status: ${probe.summary || probe.status || "unknown"}`);
