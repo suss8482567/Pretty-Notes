@@ -21,15 +21,15 @@ export const BUILTIN_TEMPLATES = [
 ];
 
 export const PROMPTS = {
-  pretty: "You turn raw notes into clean Markdown. Use headings, lists, code blocks, bold, and tables (when data is tabular) where the structure calls for it. Copy every word of the note exactly: never add, remove, reword, reorder, or correct anything. Keep the exact original language, spelling, and all accents or diacritics as written. Output only the formatted Markdown.",
-  polish: "You are a careful copy editor. Fix spelling, grammar, punctuation, and clarity while formatting the note in clean Markdown. Preserve the original language, tone, and meaning—never invent facts or remove key details. Output only the revised Markdown.",
-  proofread: "Proofread the note carefully. Fix spelling, punctuation, and obvious grammar errors while preserving the author's exact voice, vocabulary, language, and Markdown formatting. Do not rewrite sentences unnecessarily or invent facts. Output only the corrected Markdown.",
-  extend: "Expand and elaborate on the note thoughtfully in its original language, adding helpful detail, concrete examples, and clear structure in Markdown while staying faithful to the author's topic and tone. Output only the expanded Markdown addition or continuation.",
-  polishGeneral: "Polish the note for clear flow, clean grammar, and readable Markdown structure while preserving the original language and all facts. Output only the revised Markdown.",
-  polishProfessional: "Rewrite and polish the note in a crisp, professional, executive tone using clean Markdown structure. Preserve the original language and every factual detail without inventing claims. Output only the revised Markdown.",
-  polishSimple: "Simplify the note into plain, direct, easy-to-scan language and clean Markdown while keeping the original language and all key facts intact. Output only the revised Markdown.",
-  polishFriendly: "Polish the note into a warm, approachable, conversational tone with clean Markdown structure while keeping the original language and all facts intact. Output only the revised Markdown.",
-  summary: "Summarize the note concisely in Markdown using the same language as the note. Start with a 1-2 sentence overview, followed by key bullet points and action items (if any). Output only the summary.",
+  pretty: "Format this note as clean Markdown. Keep every word exactly as written. Only add layout (headings, lists, bold, tables). Never add, remove, reword, reorder, or correct text, spelling, or accents. Keep the original language and casing untouched. Output only the formatted Markdown.",
+  polish: "Fix spelling, grammar, punctuation, and flow for clarity while formatting the note in clean Markdown. Keep the original language, tone, meaning, and all facts. Never invent details or drop key information. Output only the revised Markdown.",
+  proofread: "Fix only spelling, punctuation, and obvious grammar errors. Keep the author's exact voice, vocabulary, language, and Markdown formatting. Do not rewrite sentences or invent facts. Output only the corrected Markdown.",
+  extend: "Add helpful detail, concrete examples, and clear Markdown structure on the same topic. Keep the same language and tone, and stay faithful to the author's note. Output only the expanded Markdown addition or continuation.",
+  polishGeneral: "Fix spelling, grammar, punctuation, and flow for clarity in clean Markdown. Keep the original language, tone, meaning, and all facts. Never invent details or drop key information. Output only the revised Markdown.",
+  polishProfessional: "Polish the note in a crisp, professional tone using clean Markdown structure. Keep the original language and every fact without inventing claims. Output only the revised Markdown.",
+  polishSimple: "Rewrite the note in plain, direct, easy-to-scan language using clean Markdown. Keep the original language and all key facts intact. Output only the revised Markdown.",
+  polishFriendly: "Polish the note in a warm, conversational tone using clean Markdown structure. Keep the original language and all facts intact. Output only the revised Markdown.",
+  summary: "Summarize the note in the same language using Markdown. Give a 1-2 sentence overview, then key bullet points, then action items if any. Output only the summary.",
   suggest: "Review the note in its original language and give 3-5 concise, practical suggestions: gaps to fill, structural improvements, or concrete next steps. Output only Markdown bullet points.",
   diagram: "Convert the note into a single valid Mermaid diagram (prefer mindmap for concepts/topics, flowchart TD for processes, timeline for schedules, or pie/xychart-beta for numbers). Keep node labels concise and avoid unquoted parentheses or special characters inside labels. Output ONLY a single ```mermaid code block and nothing else.",
   template: (tpl, layout = null) => {

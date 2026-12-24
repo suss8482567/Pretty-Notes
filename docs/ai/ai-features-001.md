@@ -11,7 +11,8 @@ This doc explains how Pretty notes loads models, routes requests, calls external
 - `shared/js/laya-settings-ui.js` — Global Settings panel for customizing the Laya model, device, precision, sample length, and routing targets.
 - `shared/js/ollama-config.js` — pure Ollama URL normalization, `reasoning_effort` retry check, embedding-aware model picker, setup commands, and diagnostics.
 - `shared/js/ollama-guide-ui.js` — collapsible OS-specific Ollama CORS setup guide with copy button inside the Ollama provider card.
-- `shared/js/ai-runtime.js` — model loading, abort handling, auto routing, external API calls, runner selection, error and label formatting, silent WebGPU diagnostic capture.
+- `shared/js/ai-runtime.js` — model loading, abort handling, auto routing, external API calls (with SSE streaming), local `TextStreamer` streaming, runner selection, error and label formatting, silent WebGPU diagnostic capture.
+- `shared/js/ai-streaming.js` — pure SSE frame parsing, incremental `<think>...</think>` filter, non-stream fallback check, and abort-safe stream reader.
 - `shared/js/webgpu-diagnostics.js` — pure WebGPU error detection (including shader/pipeline errors), WGSL `shader-f16` compile probe (`probeShaderF16`), non-throwing capability probe, failure record builder, and report formatter.
 - `shared/js/webgpu-debug-ui.js` — collapsed on-demand WebGPU diagnostics disclosure mounted in Global Settings (`#sec-backend`).
 - `shared/styles/webgpu-debug.css` — flat hairline styles for the WebGPU diagnostics panel and collapsed Activity Log `Details` disclosure.
@@ -19,7 +20,10 @@ This doc explains how Pretty notes loads models, routes requests, calls external
 - `pretty-notes/js/ai-runtime.js` — re-exports the shared AI runtime for the notes app.
 - `pretty-notes/js/constants.js` — `PROMPTS` system prompts for every AI mode.
 - `pretty-notes/js/diff-repair.js` — word alignment, repair rules, final text building, and chunking.
-- `pretty-notes/js/app.js` — `runAction`, `show`, `mode`, accept/discard/undo, auto cleanup, mobile task state.
+- `pretty-notes/js/diff-summary.js` — pure plain-language edit description builder (never mentions capitalisation changes).
+- `pretty-notes/js/diff-view.js` — cleaner diff review renderer and live streaming preview helpers for `#review` and `#aiPanel`.
+- `pretty-notes/styles/diff-review.css` — flat, zero-nested-box diff review and streaming preview styles.
+- `pretty-notes/js/app.js` — `runAction`, `show`, `mode`, streaming preview wiring, accept/discard/undo, auto cleanup, mobile task state.
 - `pretty-notes/js/selection-range.js` — pure selection-to-Markdown range matching, line-prefix expansion, and splicing helpers.
 - `pretty-notes/js/selection-geometry.js` — DOM selection bounding-rect and context extraction helpers.
 - `pretty-notes/js/selection-clipboard.js` — Clipboard API and fallback helpers for copy, cut, paste, and select all inside textareas, rich editors, and read-only blocks.
@@ -108,15 +112,15 @@ The backend value stored in `pn_backend` is either `auto`, a local model key (`q
 
 ### External API calls
 
-`callOpenAICompat(p, system, user, maxTokens, signal, appTitle)` normalizes provider base URLs (for Ollama, bare `http://localhost:11434`, `localhost:11434`, trailing slashes, and `/chat/completions` or `/api/chat` suffixes normalize to `.../v1`) and posts to `<baseUrl>/chat/completions` with:
+`callOpenAICompat(p, system, user, maxTokens, signal, appTitle, onToken)` normalizes provider base URLs (for Ollama, bare `http://localhost:11434`, `localhost:11434`, trailing slashes, and `/chat/completions` or `/api/chat` suffixes normalize to `.../v1`) and posts to `<baseUrl>/chat/completions` with:
 
 - `Content-Type: application/json`
 - `Authorization: Bearer <apiKey>` when a key exists
 - OpenRouter `HTTP-Referer` and `X-Title` headers when the base URL includes `openrouter.ai`
-- `model`, `messages`, `temperature: 0.1`, and `max_tokens`
+- `model`, `messages`, `temperature: 0.1`, `max_tokens`, and `stream: true` when `onToken` is provided
 - `reasoning_effort: "none"` for Ollama; if Ollama returns HTTP 400/422 complaining about `reasoning_effort`, thinking, or unknown fields, it automatically retries once without `reasoning_effort`
 
-It throws clear errors for a missing key, missing model, non-OK HTTP status (with up to 140 characters of response text), API `error`, aborted requests, and actionable Ollama CORS/403/404/HTTPS-to-localhost failures. It strips `<think>` blocks from the reply.
+When the response is `text/event-stream`, `readOpenAiSseStream` (`shared/js/ai-streaming.js`) parses SSE frames incrementally, strips `<think>...</think>` blocks without flashing partial tags, calls `onToken(delta, accumulated)`, and cancels the stream reader on abort. If a provider returns HTTP 400/422 complaining about `stream`, it retries once with `stream: false`; non-SSE JSON responses are handled seamlessly. Local WebGPU models stream via `@huggingface/transformers` `TextStreamer` (`skip_prompt: true`, `skip_special_tokens: true`) filtered through `createThinkFilter()`, falling back silently to normal non-streaming output if `TextStreamer` is unavailable. It throws clear errors for a missing key, missing model, non-OK HTTP status (with up to 140 characters of response text), API `error`, aborted requests, and actionable Ollama CORS/403/404/HTTPS-to-localhost failures.
 
 ### Errors and labels
 
@@ -228,15 +232,17 @@ Case handling:
 
 ## Diff Review UI
 
-`show()` in `pretty-notes/js/app.js` rebuilds the diff whenever choices change:
+`show()` in `pretty-notes/js/app.js` delegates rendering to `renderDiffReview` (`pretty-notes/js/diff-view.js`) and `describeEdit` (`pretty-notes/js/diff-summary.js`):
 
 - Runs `repair` for every run, then `buildFinal`.
-- Renders additions with `<ins>`, kept model edits with `<ins class="mod">`, and deletions with `<del>`.
-- Builds the summary: word diff count, restored vs. kept count, case changes, and unformatted parts.
-- Shows up to 60 flags. A **Show all N diffs** button reveals the rest.
-- Each flag has a **Keep model** / **Restore original** toggle.
+- Shows the plain-language edit description first in `#sum` (for example `"Added a heading and split the text into a list. Every word kept."`, `"Fixed spelling and punctuation. Voice unchanged."`, or `"Rewrote 3 sentences for clarity. All facts kept."`). Never counts or mentions capitalisation changes.
+- Keeps `#revScope` as a quiet unboxed metadata line when reviewing a selection-only edit.
+- Renders a flat, hairline-separated diff surface (`#diff`, no nested boxes) with removed text in red (`<del>`), kept additions/edits in green (`<ins class="mod">`), restored originals in amber (`<ins class="fix">`), and unchanged text plain.
+- Shows a dynamic legend (`Removed`, `Added`, and `Original restored` only when present).
+- Shows up to 60 flat hairline change rows (`#flags`) with **Keep model** / **Restore original** buttons and a **Show all N changes** button when needed.
 - `#autoclean` appears when flags exist.
 - `keepcase` checkbox reruns `show()`.
+- During generation, diff-review actions stream into `#review` via `renderDiffStreamState` (with `#cancel` visible and review actions hidden), and result-panel actions stream into `#aiPanel` via `renderAiStreamText` before final Markdown rendering. Cancelling aborts the stream and leaves the note untouched.
 
 Actions:
 

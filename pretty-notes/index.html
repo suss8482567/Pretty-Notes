@@ -45,6 +45,7 @@ try {
 <link rel="stylesheet" href="./styles/layout-grid.css">
 <link rel="stylesheet" href="../shared/styles/glass.css">
 <link rel="stylesheet" href="./styles/glass.css">
+<link rel="stylesheet" href="./styles/diff-review.css">
 <link rel="stylesheet" href="./styles/desktop-chrome.css">
 <link rel="stylesheet" href="./styles/selection-pretty.css">
 <link rel="stylesheet" href="./styles/mobile-islands.css">
@@ -231,14 +232,15 @@ try {
 
       <section id="review" aria-label="Diff review" tabindex="-1" hidden>
         <div class="rev-head">
+          <div id="revScope" class="rev-scope" hidden></div>
           <div id="sum"></div>
-          <div class="rev-legend">
-            <span class="legend-item"><span class="swatch fix" aria-hidden="true"></span>Original restored</span>
-            <span class="legend-item"><span class="swatch mod" aria-hidden="true"></span>Model edit kept</span>
-            <span class="legend-item"><span class="swatch del" aria-hidden="true"></span>Removed</span>
+          <div id="revLegend" class="rev-legend" hidden>
+            <span class="legend-item" data-legend="del"><span class="swatch del" aria-hidden="true"></span>Removed</span>
+            <span class="legend-item" data-legend="mod"><span class="swatch mod" aria-hidden="true"></span>Added</span>
+            <span class="legend-item" data-legend="fix" hidden><span class="swatch fix" aria-hidden="true"></span>Original restored</span>
           </div>
         </div>
-        <div class="rev-bar">
+        <div id="revBar" class="rev-bar">
           <label class="check-label"><input type="checkbox" id="keepcase"> Keep my capitalisation</label>
           <button type="button" id="autoclean" class="ghost sm">
             <span class="btn-icon" data-icon="wand" aria-hidden="true"></span>Auto cleanup

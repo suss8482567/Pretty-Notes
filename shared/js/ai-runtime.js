@@ -27,6 +27,11 @@ import {
   probeShaderF16,
   probeWebGPU
 } from "./webgpu-diagnostics.js";
+import {
+  createThinkFilter,
+  readOpenAiSseStream,
+  shouldFallbackFromStream
+} from "./ai-streaming.js";
 
 let classifierInstance = null;
 let classifierPromise = null;
@@ -202,6 +207,34 @@ function createInterruptibleStoppingCriteria(T, signal) {
     return {
       criteria,
       cleanup: () => signal.removeEventListener("abort", stop)
+    };
+  } catch {
+    return null;
+  }
+}
+
+function createLocalStreamer(T, tokenizer, onToken, runSignal) {
+  if (typeof onToken !== "function" || !tokenizer || !T?.TextStreamer) {
+    return null;
+  }
+  const filter = createThinkFilter();
+  try {
+    const streamer = new T.TextStreamer(tokenizer, {
+      skip_prompt: true,
+      skip_special_tokens: true,
+      callback_function: chunk => {
+        if (runSignal?.aborted || !chunk) return;
+        const clean = filter.push(chunk);
+        if (clean) onToken(clean, filter.getText());
+      }
+    });
+    return {
+      streamer,
+      flush: () => {
+        if (runSignal?.aborted) return;
+        const clean = filter.flush();
+        if (clean) onToken(clean, filter.getText());
+      }
     };
   } catch {
     return null;
@@ -542,8 +575,9 @@ export async function loadGen(key, signal, onStatus, options = {}) {
         usedDtype = initial.usedDtype;
         let retriedNonF16 = false;
 
-        const runPipeline = async (system, user, n, runSignal) => {
+        const runPipeline = async (system, user, n, runSignal, onToken = null) => {
           const stop = createInterruptibleStoppingCriteria(T, runSignal);
+          const stream = createLocalStreamer(T, currentG.tokenizer, onToken, runSignal);
           try {
             const genPromise = currentG(
               [{ role: "system", content: system }, { role: "user", content: user }],
@@ -551,10 +585,12 @@ export async function loadGen(key, signal, onStatus, options = {}) {
                 max_new_tokens: n,
                 do_sample: false,
                 tokenizer_encode_kwargs: { enable_thinking: false },
-                ...(stop ? { stopping_criteria: [stop.criteria] } : {})
+                ...(stop ? { stopping_criteria: [stop.criteria] } : {}),
+                ...(stream ? { streamer: stream.streamer } : {})
               }
             );
             const res = await raceWithAbort(genPromise, runSignal);
+            stream?.flush();
             return res[0].generated_text.at(-1).content;
           } finally {
             stop?.cleanup();
@@ -564,10 +600,10 @@ export async function loadGen(key, signal, onStatus, options = {}) {
         entry = {
           key,
           dispose: () => currentG.dispose(),
-          fn: async (system, user, n, runSignal) => {
+          fn: async (system, user, n, runSignal, onToken = null) => {
             checkAborted(runSignal);
             try {
-              return await runPipeline(system, user, n, runSignal);
+              return await runPipeline(system, user, n, runSignal, onToken);
             } catch (err) {
               if (err?.name === "AbortError") throw err;
               const attempts = [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }];
@@ -584,12 +620,13 @@ export async function loadGen(key, signal, onStatus, options = {}) {
                   // Ignore disposal errors before non-f16 fallback.
                 }
                 safeStatus("Retrying without f16…");
+                if (typeof onToken === "function") onToken("", "");
                 try {
                   const fallback = await loadPipelineBackend(["q4"]);
                   currentG = fallback.g;
                   usedDtype = fallback.usedDtype;
                   recordReady(usedDtype);
-                  return await runPipeline(system, user, n, runSignal);
+                  return await runPipeline(system, user, n, runSignal, onToken);
                 } catch (retryErr) {
                   attempts.push({ device: "webgpu", dtype: "q4", error: summarizeAttemptError(retryErr) });
                   if (retryErr?.name !== "AbortError") {
@@ -610,8 +647,9 @@ export async function loadGen(key, signal, onStatus, options = {}) {
         usedDtype = initial.usedDtype;
         let retriedNonF16 = false;
 
-        const runQwen = async (system, user, n, runSignal) => {
+        const runQwen = async (system, user, n, runSignal, onToken = null) => {
           const stop = createInterruptibleStoppingCriteria(T, runSignal);
+          const stream = createLocalStreamer(T, tok, onToken, runSignal);
           try {
             const inp = tok.apply_chat_template(
               [{ role: "system", content: system }, { role: "user", content: user }],
@@ -621,9 +659,11 @@ export async function loadGen(key, signal, onStatus, options = {}) {
               ...inp,
               max_new_tokens: n,
               do_sample: false,
-              ...(stop ? { stopping_criteria: [stop.criteria] } : {})
+              ...(stop ? { stopping_criteria: [stop.criteria] } : {}),
+              ...(stream ? { streamer: stream.streamer } : {})
             });
             const out = await raceWithAbort(genPromise, runSignal);
+            stream?.flush();
             return tok.batch_decode(out.slice(null, [inp.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0]
               .replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
           } finally {
@@ -634,10 +674,10 @@ export async function loadGen(key, signal, onStatus, options = {}) {
         entry = {
           key,
           dispose: () => currentModel.dispose(),
-          fn: async (system, user, n, runSignal) => {
+          fn: async (system, user, n, runSignal, onToken = null) => {
             checkAborted(runSignal);
             try {
-              return await runQwen(system, user, n, runSignal);
+              return await runQwen(system, user, n, runSignal, onToken);
             } catch (err) {
               if (err?.name === "AbortError") throw err;
               const attempts = [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }];
@@ -654,12 +694,13 @@ export async function loadGen(key, signal, onStatus, options = {}) {
                   // Ignore disposal errors before non-f16 fallback.
                 }
                 safeStatus("Retrying without f16…");
+                if (typeof onToken === "function") onToken("", "");
                 try {
                   const fallback = await loadQwenBackend(tok, ["q4"]);
                   currentModel = fallback.model;
                   usedDtype = fallback.usedDtype;
                   recordReady(usedDtype);
-                  return await runQwen(system, user, n, runSignal);
+                  return await runQwen(system, user, n, runSignal, onToken);
                 } catch (retryErr) {
                   attempts.push({ device: "webgpu", dtype: "q4", error: summarizeAttemptError(retryErr) });
                   if (retryErr?.name !== "AbortError") {
@@ -807,7 +848,7 @@ export async function routeModel(text, signal, onStatus) {
   return key;
 }
 
-export async function callOpenAICompat(p, system, user, maxTokens, signal, appTitle = "Workspace") {
+export async function callOpenAICompat(p, system, user, maxTokens, signal, appTitle = "Workspace", onToken = null) {
   checkAborted(signal);
   const cleanedKey = sanitizeApiKey(p.apiKey);
   if (p.needsKey && !cleanedKey) throw new Error(`Add your ${p.name} API key in Global Settings.`);
@@ -828,12 +869,14 @@ export async function callOpenAICompat(p, system, user, maxTokens, signal, appTi
     }
   );
 
+  const wantsStream = typeof onToken === "function";
   const endpoint = `${baseUrl}/chat/completions`;
   const body = {
     model: p.model.trim(),
     messages: [{ role: "system", content: system }, { role: "user", content: user }],
     temperature: 0.1,
-    max_tokens: maxTokens
+    max_tokens: maxTokens,
+    ...(wantsStream ? { stream: true } : {})
   };
   if (isOllama) body.reasoning_effort = "none";
 
@@ -872,6 +915,26 @@ export async function callOpenAICompat(p, system, user, maxTokens, signal, appTi
       checkAborted(signal);
       if (!res.ok) {
         const retryTxt = await res.text().catch(() => "");
+        if (wantsStream && shouldFallbackFromStream(res.status, retryTxt)) {
+          const nonStreamBody = { ...retryBody };
+          delete nonStreamBody.stream;
+          res = await send(nonStreamBody);
+          checkAborted(signal);
+          if (!res.ok) {
+            const finalTxt = await res.text().catch(() => "");
+            throw new Error(`${p.name} HTTP ${res.status}${finalTxt ? `: ${finalTxt.slice(0, 140)}` : ""}`);
+          }
+        } else {
+          throw new Error(`${p.name} HTTP ${res.status}${retryTxt ? `: ${retryTxt.slice(0, 140)}` : ""}`);
+        }
+      }
+    } else if (wantsStream && shouldFallbackFromStream(res.status, txt)) {
+      const nonStreamBody = { ...body };
+      delete nonStreamBody.stream;
+      res = await send(nonStreamBody);
+      checkAborted(signal);
+      if (!res.ok) {
+        const retryTxt = await res.text().catch(() => "");
         throw new Error(`${p.name} HTTP ${res.status}${retryTxt ? `: ${retryTxt.slice(0, 140)}` : ""}`);
       }
     } else if (isOllama && (res.status === 403 || res.status === 404)) {
@@ -880,10 +943,20 @@ export async function callOpenAICompat(p, system, user, maxTokens, signal, appTi
       throw new Error(`${p.name} HTTP ${res.status}${txt ? `: ${txt.slice(0, 140)}` : ""}`);
     }
   }
+
+  const contentType = String(res.headers?.get?.("content-type") || "").toLowerCase();
+  if (wantsStream && res.body?.getReader && contentType.includes("text/event-stream")) {
+    const streamed = await readOpenAiSseStream(res, { onToken, signal });
+    checkAborted(signal);
+    return streamed;
+  }
+
   const data = await raceWithAbort(res.json(), signal);
   checkAborted(signal);
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-  return (data.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+  const clean = (data.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+  if (wantsStream && clean) onToken(clean, clean);
+  return clean;
 }
 
 export async function resolveRunner({ selectedBackend, providers, text, signal, onStatus, appTitle = "Workspace" }) {
@@ -895,7 +968,7 @@ export async function resolveRunner({ selectedBackend, providers, text, signal, 
     return {
       isExternal: true,
       label: `${p.name} (${p.model})`,
-      run: (sys, usr, maxTok) => callOpenAICompat(p, sys, usr, maxTok, signal, appTitle)
+      run: (sys, usr, maxTok, onToken = null) => callOpenAICompat(p, sys, usr, maxTok, signal, appTitle, onToken)
     };
   }
   let key = selectedBackend;
@@ -915,7 +988,7 @@ export async function resolveRunner({ selectedBackend, providers, text, signal, 
   return {
     isExternal: false,
     label: WEBGPU_MODELS[key].label,
-    run: (sys, usr, maxTok) => fn(sys, usr, maxTok, signal)
+    run: (sys, usr, maxTok, onToken = null) => fn(sys, usr, maxTok, signal, onToken)
   };
 }
 

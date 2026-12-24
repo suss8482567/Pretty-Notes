@@ -2,6 +2,7 @@ import { renderBackendOptions } from "../../shared/js/providers-ui.js";
 import { GLOBAL_KEYS } from "../../shared/js/storage.js";
 import { PROMPTS } from "./constants.js";
 import { buildFinal, chunk, esc, repair } from "./diff-repair.js";
+import { renderAiStreamText, renderDiffReview, renderDiffStreamState } from "./diff-view.js";
 import { checkAborted, ensureWebGpuFailureCaptured, formatAiError, getWebGPUInfo, loadClassifier, raceWithAbort, resolveRunner } from "./ai-runtime.js";
 import { setupDialogs } from "./dialogs.js";
 import { getIconSvg, hydrateIcons } from "./icons.js";
@@ -64,8 +65,10 @@ let runs = [];
 let prev = "";
 let final = "";
 let reviewMode = "pretty";
+let reviewAction = "pretty";
 let reviewScope = null;
 let showAllFlags = false;
+let isStreamingReview = false;
 let abortController = null;
 let activeRequestId = 0;
 let lastAiRaw = "";
@@ -407,9 +410,10 @@ function switchNoteById(noteId, { closeMobileRail = true } = {}) {
   selectionPretty?.clearSelection();
   state.activeNoteId = target.id;
   saveJSON("pn_active_id", state.activeNoteId);
-  if (switched && isReviewing) {
+  if (switched && (isReviewing || isStreamingReview)) {
     // Allow browsing other notes without losing pending diff review context
     $("aiPanel").hidden = true;
+    isStreamingReview = false;
     mode(false);
   }
   loadActiveNoteIntoUI({ animateSwitch: switched });
@@ -760,9 +764,61 @@ function setStatusMessage(msg) {
   }
 }
 
+function setStreamReviewVisible(visible) {
+  const showStream = Boolean(visible);
+  isStreamingReview = showStream;
+  if (showStream) {
+    isReviewing = false;
+    $("workspace").hidden = true;
+    $("toolbar").hidden = true;
+    $("review").hidden = false;
+    $("aiPanel").hidden = true;
+    $("accept").hidden = true;
+    $("discard").hidden = true;
+    selectionPretty?.hideFloating();
+    studioColEl?.classList.remove("is-editing-any");
+    syncMobileActionBar();
+  } else if (!isReviewing) {
+    delete $("review").dataset.streaming;
+    $("diff")?.classList.remove("is-streaming");
+    $("workspace").hidden = false;
+    $("toolbar").hidden = false;
+    $("review").hidden = true;
+    $("backend").hidden = false;
+    const dockModel = document.querySelector(".dock-model");
+    if (dockModel instanceof HTMLElement) dockModel.hidden = false;
+    for (const id of ["pretty", "polish", "summarize", "suggest", "diagram"]) {
+      $(id).hidden = false;
+    }
+    $("accept").hidden = true;
+    $("discard").hidden = true;
+    syncMobileActionBar();
+  }
+}
+
+function setAiPanelActionsDisabled(disabled) {
+  for (const id of ["aiInsert", "aiReplace", "aiCopy"]) {
+    const el = $(id);
+    if (el) el.disabled = Boolean(disabled);
+  }
+}
+
 function mode(reviewing) {
   const nextReviewing = Boolean(reviewing);
-  if (isReviewing === nextReviewing) {
+  if (nextReviewing) isStreamingReview = false;
+  const alreadyVisible = isReviewing === nextReviewing && $("review").hidden === !nextReviewing;
+  if (alreadyVisible) {
+    if (nextReviewing) {
+      $("accept").hidden = false;
+      $("discard").hidden = false;
+      $("cancel").hidden = true;
+      $("backend").hidden = true;
+      const dockModel = document.querySelector(".dock-model");
+      if (dockModel instanceof HTMLElement) dockModel.hidden = true;
+      for (const id of ["pretty", "polish", "summarize", "suggest", "diagram"]) {
+        $(id).hidden = true;
+      }
+    }
     syncMobileActionBar();
     return;
   }
@@ -773,6 +829,8 @@ function mode(reviewing) {
       $("toolbar").hidden = nextReviewing;
       $("review").hidden = !nextReviewing;
       $("backend").hidden = nextReviewing;
+      const dockModel = document.querySelector(".dock-model");
+      if (dockModel instanceof HTMLElement) dockModel.hidden = nextReviewing;
       for (const id of ["pretty", "polish", "summarize", "suggest", "diagram"]) {
         $(id).hidden = nextReviewing;
       }
@@ -812,63 +870,35 @@ function show() {
   const keep = $("keepcase").checked;
   const res = runs.map((r, idx) => repair(r, idx, keep, reviewMode));
   const merged = res.map(r => buildFinal(r.parts)).join("\n\n");
+  const origMerged = runs.map(r => r.orig).join("\n\n");
   final = reviewScope ? applySelectionReplacement(reviewScope, merged) : merged;
-  $("diff").innerHTML = res.map(r => r.parts.map(p => (
-    p.k === "fix" ? `<ins>${esc(p.t)}</ins>`
-      : p.k === "mod" ? `<ins class="mod">${esc(p.t)}</ins>`
-        : p.k === "del" ? `<del>${esc(p.t)}</del>`
-          : esc(p.t)
-  )).join("")).join("\n\n");
 
-  const f = res.flatMap(r => r.flags);
-  const cases = res.reduce((n, r) => n + r.cases, 0);
-  const fb = res.filter(r => r.fallback).length;
-  const keptModel = f.filter(x => x.choice === "model").length;
-  const rest = res.some(r => r.restructured);
-
-  $("sum").textContent = [
-    reviewScope ? `Selection only (${formatSelectionSummaryLabel(reviewScope.wordCount)})` : "",
-    rest
-      ? "Note reorganized into template (review before accepting)"
-      : f.length
-        ? `${f.length} word diff${f.length > 1 ? "s" : ""} (${f.length - keptModel} restored, ${keptModel} model kept)`
-        : "All words & accents preserved",
-    cases ? `${cases} capitalisation change${cases > 1 ? "s" : ""} ${keep ? "reverted" : "kept"}` : "",
-    fb ? `${fb} part${fb > 1 ? "s" : ""} left unformatted` : ""
-  ].filter(Boolean).join(" · ");
-
-  $("autoclean").hidden = f.length === 0;
-  const visible = showAllFlags ? f : f.slice(0, 60);
-  let html = visible.map(x => {
-    const desc = x.type === "changed"
-      ? `“${esc(x.was)}” → “${esc(x.now)}”`
-      : x.type === "removed"
-        ? `“${esc(x.was)}” dropped`
-        : `“${esc(x.now)}” added`;
-    const stateLabel = x.choice === "orig" ? "restored original" : "kept model";
-    return `<li>${desc} (<em>${stateLabel}</em>) <button type="button" class="ghost flag-btn" data-run="${x.runIdx}" data-flag="${x.flagIdx}">${x.choice === "orig" ? "Keep model" : "Restore original"}</button></li>`;
-  }).join("");
-  if (f.length > 60 && !showAllFlags) {
-    html += `<li><button type="button" id="showallflags" class="ghost sm">Show all ${f.length} diffs</button></li>`;
-  }
-  $("flags").innerHTML = html;
-
-  $("flags").querySelectorAll(".flag-btn").forEach(b => {
-    b.onclick = () => {
-      const r = Number(b.dataset.run);
-      const fl = Number(b.dataset.flag);
+  renderDiffReview({
+    reviewEl: $("review"),
+    sumEl: $("sum"),
+    scopeEl: $("revScope"),
+    legendEl: $("revLegend"),
+    barEl: $("revBar"),
+    diffEl: $("diff"),
+    flagsEl: $("flags"),
+    autoCleanBtn: $("autoclean"),
+    res,
+    action: reviewAction,
+    reviewMode,
+    origText: origMerged,
+    finalText: merged,
+    scopeWordCount: reviewScope ? reviewScope.wordCount : 0,
+    showAllFlags,
+    onToggleFlag: (r, fl) => {
       const cur = runs[r].choices[fl] || runs[r].defaultChoice || "orig";
       runs[r].choices[fl] = cur === "model" ? "orig" : "model";
       show();
-    };
-  });
-  const sab = $("showallflags");
-  if (sab) {
-    sab.onclick = () => {
+    },
+    onShowAllFlags: () => {
       showAllFlags = true;
       show();
-    };
-  }
+    }
+  });
   mode(true);
 }
 
@@ -966,6 +996,7 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
 
     if (DIFF_REVIEW_ACTIONS.has(action)) {
       reviewMode = action === "pretty" ? "pretty" : action === "template" ? "template" : "polish";
+      reviewAction = action;
       const sys = action === "template"
         ? PROMPTS.template(extraParam, getLayoutConfig(getActiveNote()?.layout))
         : PROMPTS[action];
@@ -981,15 +1012,53 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
           : action === "proofread"
             ? "Proofreading"
             : "Polishing";
+      const scopeLabel = resolvedScope
+        ? `Selection only · ${formatSelectionSummaryLabel(resolvedScope.wordCount)}`
+        : "";
+      let completedStreamPrefix = "";
+      let streamStarted = false;
+
       for (let i = 0; i < cs.length; i++) {
         checkAborted(signal);
         const pct = cs.length > 1 ? Math.round((i / cs.length) * 100) : null;
         if (activeAiTask && reqId === activeRequestId) activeAiTask.percent = pct;
-        setSafeStatus(`[${runner.label}] ${statusVerb} part ${i + 1} of ${cs.length}…`);
+        const partHeading = cs.length > 1
+          ? `${statusVerb} part ${i + 1} of ${cs.length}…`
+          : `${statusVerb}…`;
+        setSafeStatus(`[${runner.label}] ${partHeading}`);
         const budget = Math.min(4096, Math.max(768, cs[i].length + 512));
-        const out = await runner.run(sys, cs[i], budget);
+        const out = await runner.run(sys, cs[i], budget, (_delta, accumulated) => {
+          if (reqId !== activeRequestId || signal.aborted) return;
+          if (state.activeNoteId !== taskNoteId) return;
+          if (!streamStarted) {
+            streamStarted = true;
+            setStreamReviewVisible(true);
+          }
+          const combined = completedStreamPrefix
+            ? `${completedStreamPrefix}${accumulated ? `\n\n${accumulated}` : ""}`
+            : accumulated;
+          renderDiffStreamState({
+            reviewEl: $("review"),
+            sumEl: $("sum"),
+            scopeEl: $("revScope"),
+            legendEl: $("revLegend"),
+            barEl: $("revBar"),
+            diffEl: $("diff"),
+            flagsEl: $("flags"),
+            autoCleanBtn: $("autoclean"),
+            heading: partHeading,
+            streamText: combined,
+            scopeLabel
+          });
+        });
         checkAborted(signal);
         runs.push({ orig: cs[i], out, choices: {}, defaultChoice: action === "pretty" ? "orig" : "model" });
+        const cleanedChunk = String(out || "").trim();
+        if (cleanedChunk) {
+          completedStreamPrefix = completedStreamPrefix
+            ? `${completedStreamPrefix}\n\n${cleanedChunk}`
+            : cleanedChunk;
+        }
       }
       if (reqId !== activeRequestId) return;
       if (activeAiTask) activeAiTask.percent = 100;
@@ -998,6 +1067,7 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
       reviewScope = resolvedScope;
       reviewNoteId = taskNoteId;
       if (state.activeNoteId !== taskNoteId) {
+        if (isStreamingReview) setStreamReviewVisible(false);
         notifications.notify({
           level: "success",
           title: "Changes ready",
@@ -1016,11 +1086,6 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
       setSafeStatus(`[${runner.label}] Working…`);
       const input = text.length > 10000 && !runner.isExternal ? text.slice(0, 6000) : text;
       const sys = action === "custom" ? PROMPTS.custom(extraParam) : PROMPTS[action];
-      const out = await runner.run(sys, input, action === "diagram" ? 1400 : 1024);
-      checkAborted(signal);
-      if (reqId !== activeRequestId) return;
-      lastAiRaw = out.trim();
-      aiPanelNoteId = taskNoteId;
       const titleMap = {
         summary: "Summary",
         suggest: "Suggestions",
@@ -1029,6 +1094,24 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
         custom: "Writing tools"
       };
       const resultTitle = titleMap[action] || "Result";
+      let panelOpenedForStream = false;
+
+      const out = await runner.run(sys, input, action === "diagram" ? 1400 : 1024, (_delta, accumulated) => {
+        if (reqId !== activeRequestId || signal.aborted) return;
+        if (state.activeNoteId !== taskNoteId) return;
+        if (!panelOpenedForStream) {
+          panelOpenedForStream = true;
+          $("aiTitle").textContent = `${resultTitle}…`;
+          $("aiPanel").hidden = false;
+          setAiPanelActionsDisabled(true);
+        }
+        renderAiStreamText($("aiBody"), accumulated);
+      });
+      checkAborted(signal);
+      if (reqId !== activeRequestId) return;
+      lastAiRaw = out.trim();
+      aiPanelNoteId = taskNoteId;
+      setAiPanelActionsDisabled(false);
       setStatusMessage("");
       if (state.activeNoteId !== taskNoteId) {
         notifications.notify({
@@ -1059,8 +1142,18 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
   } catch (e) {
     if (reqId !== activeRequestId) return;
     if (e?.name === "AbortError") {
+      if (isStreamingReview) setStreamReviewVisible(false);
+      if (!$("aiPanel").hidden && $("aiBody")?.querySelector(":scope > pre.ai-stream-pre")) {
+        $("aiPanel").hidden = true;
+        setAiPanelActionsDisabled(false);
+      }
       setStatusMessage("Cancelled.");
     } else {
+      if (isStreamingReview) setStreamReviewVisible(false);
+      if (!$("aiPanel").hidden && $("aiBody")?.querySelector(":scope > pre.ai-stream-pre")) {
+        $("aiPanel").hidden = true;
+        setAiPanelActionsDisabled(false);
+      }
       const friendly = formatAiError(e);
       const details = await ensureWebGpuFailureCaptured("ai-action", e);
       setStatusMessage("AI unavailable");
@@ -1079,6 +1172,7 @@ async function runAction(action, extraParam = null, { selectionScope = null } = 
   } finally {
     if (reqId === activeRequestId) {
       activeAiTask = null;
+      setAiPanelActionsDisabled(false);
       setBusy(false);
       abortController = null;
     }
