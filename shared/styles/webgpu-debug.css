@@ -1,0 +1,172 @@
+/* On-demand WebGPU diagnostics (flat hairline disclosure, no nested boxes) */
+.webgpu-diag {
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.webgpu-diag-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 2px 0;
+}
+
+.webgpu-diag-summary::-webkit-details-marker {
+  display: none;
+}
+
+.webgpu-diag-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.webgpu-diag-summary-left::before {
+  content: "›";
+  display: inline-block;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--dim);
+  transition: transform 160ms ease;
+}
+
+.webgpu-diag[open] > .webgpu-diag-summary .webgpu-diag-summary-left::before {
+  transform: rotate(90deg);
+}
+
+.webgpu-diag-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.webgpu-diag-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.webgpu-diag-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+}
+
+.webgpu-diag-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 160px) minmax(0, 1fr);
+  gap: 8px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.webgpu-diag-row:last-child {
+  border-bottom: 0;
+}
+
+.webgpu-diag-row dt {
+  margin: 0;
+  color: var(--dim);
+  font-weight: 500;
+}
+
+.webgpu-diag-row dd {
+  margin: 0;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.webgpu-diag-hints {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--dim);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.webgpu-diag-report {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.webgpu-diag-status[data-status="ok"] {
+  color: var(--ok);
+}
+
+.webgpu-diag-status[data-status="error"],
+.webgpu-diag-status[data-status="unavailable"] {
+  color: var(--err);
+}
+
+/* Collapsed per-entry details in Activity Log (Settings -> Notifications) */
+.notif-details {
+  margin-top: 4px;
+}
+
+.notif-details-summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+}
+
+.notif-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.notif-details-summary:hover {
+  color: var(--ink);
+}
+
+.notif-details-summary::before {
+  content: "›";
+  display: inline-block;
+  transition: transform 140ms ease;
+}
+
+.notif-details[open] > .notif-details-summary::before {
+  transform: rotate(90deg);
+}
+
+.notif-details-body {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+@media (max-width: 600px) {
+  .webgpu-diag-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}

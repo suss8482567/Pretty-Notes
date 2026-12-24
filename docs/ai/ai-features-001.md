@@ -1,4 +1,4 @@
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 # AI features
 
@@ -11,7 +11,10 @@ This doc explains how Pretty notes loads models, routes requests, calls external
 - `shared/js/laya-settings-ui.js` — Global Settings panel for customizing the Laya model, device, precision, sample length, and routing targets.
 - `shared/js/ollama-config.js` — pure Ollama URL normalization, `reasoning_effort` retry check, embedding-aware model picker, setup commands, and diagnostics.
 - `shared/js/ollama-guide-ui.js` — collapsible OS-specific Ollama CORS setup guide with copy button inside the Ollama provider card.
-- `shared/js/ai-runtime.js` — model loading, abort handling, auto routing, external API calls, runner selection, error and label formatting.
+- `shared/js/ai-runtime.js` — model loading, abort handling, auto routing, external API calls, runner selection, error and label formatting, silent WebGPU diagnostic capture.
+- `shared/js/webgpu-diagnostics.js` — pure WebGPU error detection, non-throwing capability probe, failure record builder, and report formatter.
+- `shared/js/webgpu-debug-ui.js` — collapsed on-demand WebGPU diagnostics disclosure mounted in Global Settings (`#sec-backend`).
+- `shared/styles/webgpu-debug.css` — flat hairline styles for the WebGPU diagnostics panel and collapsed Activity Log `Details` disclosure.
 - `shared/js/laya-router.js` — Laya Multilingual encoder, batch collator, softmax scoring, and runner.
 - `pretty-notes/js/ai-runtime.js` — re-exports the shared AI runtime for the notes app.
 - `pretty-notes/js/constants.js` — `PROMPTS` system prompts for every AI mode.
@@ -125,6 +128,8 @@ It throws clear errors for a missing key, missing model, non-OK HTTP status (wit
 - Raw URLs, which are hidden behind a generic provider message.
 
 `getBackendDisplayLabel(selectedBackend, providers)` returns `Auto (WebGPU Router)`, `<Model> (WebGPU)`, `<Provider>: <model>`, or the auto label as fallback.
+
+When WebGPU checks or model loads fail, `ai-runtime.js` silently probes the environment, saves the structured snapshot to `pn_webgpu_last_error`, attaches `err.webgpuReport` (forwarded via `details` to the Activity Log only, never shown on toast popups), and logs a collapsed `[WebGPU]` group to the browser console. Normal toast copy stays unchanged; developers can expand **WebGPU diagnostics** in Global Settings → Default AI Backend (on-demand, never auto-run) or **Details** on the error entry in Notifications → Activity Log.
 
 ## AI modes and prompts
 

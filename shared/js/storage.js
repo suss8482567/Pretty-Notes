@@ -14,7 +14,8 @@ export const GLOBAL_KEYS = {
   layaConfig: "pn_laya_config",
   notifPrefs: "pn_notif_prefs",
   notifHistory: "pn_notif_history",
-  downloadedModels: "pn_downloaded_models"
+  downloadedModels: "pn_downloaded_models",
+  webgpuLastError: "pn_webgpu_last_error"
 };
 
 export function loadJSON(key, fallback) {
@@ -97,6 +98,24 @@ export function removeDownloadedModelRecord(modelId) {
   const current = loadDownloadedModelsState();
   delete current[modelId];
   saveJSON(GLOBAL_KEYS.downloadedModels, current);
+}
+
+export function loadWebGpuLastError() {
+  const val = loadJSON(GLOBAL_KEYS.webgpuLastError, null);
+  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+}
+
+export function saveWebGpuLastError(record) {
+  if (!record || typeof record !== "object") return;
+  saveJSON(GLOBAL_KEYS.webgpuLastError, record);
+}
+
+export function clearWebGpuLastError() {
+  try {
+    localStorage.removeItem(GLOBAL_KEYS.webgpuLastError);
+  } catch {
+    // Ignore storage removal errors.
+  }
 }
 
 export function downloadText(filename, content, mime = "text/markdown;charset=utf-8") {

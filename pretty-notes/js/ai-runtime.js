@@ -3,6 +3,7 @@ export {
   checkAborted,
   formatAiError,
   getBackendDisplayLabel,
+  getErrorDebugDetails,
   getWebGPUInfo,
   loadClassifier,
   loadGen,

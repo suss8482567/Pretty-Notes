@@ -6,6 +6,7 @@ import { setupNotifications } from "../shared/js/notifications.js";
 import { mountAiSettings } from "../shared/js/providers-ui.js";
 import { mountStorageSettings } from "../shared/js/storage-ui.js";
 import { mountAppearanceEditor } from "../shared/js/theme.js";
+import { mountWebGpuDiagnostics } from "../shared/js/webgpu-debug-ui.js";
 
 const $ = id => document.getElementById(id);
 
@@ -251,6 +252,14 @@ const layaSettings = mountLayaSettings({
   }
 });
 
+const webGpuDiagnostics = mountWebGpuDiagnostics({
+  container: $("globalWebGpuDiag"),
+  notify: notifications.notify,
+  onChanged: () => {
+    storageSettings.refresh();
+  }
+});
+
 const aiSettings = mountAiSettings({
   backendSelect: $("globalBackendSelect"),
   providerCardsContainer: $("globalProviderCards"),
@@ -287,6 +296,7 @@ window.addEventListener("storage", () => {
   renderEnvStrip();
   renderAppsGrid();
   storageSettings.refresh();
+  webGpuDiagnostics.refresh();
 });
 
 window.addEventListener("pageshow", () => {
@@ -294,6 +304,7 @@ window.addEventListener("pageshow", () => {
   renderAppsGrid();
   storageSettings.refresh();
   layaSettings.refresh();
+  webGpuDiagnostics.refresh();
 });
 
 /* ---------- Init ---------- */

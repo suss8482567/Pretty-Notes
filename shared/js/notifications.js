@@ -495,6 +495,15 @@ export function setupNotifications({ isEditing = null } = {}) {
                 <span class="muted tabular">${esc(formatRelativeTime(item.ts))}</span>
               </div>
               ${item.message ? `<div class="notif-entry-msg">${esc(item.message)}</div>` : ""}
+              ${item.details ? `
+                <details class="notif-details">
+                  <summary class="notif-details-summary">Details</summary>
+                  <div class="notif-details-body">
+                    <pre class="webgpu-diag-report"><code>${esc(item.details)}</code></pre>
+                    <button type="button" class="ghost sm np-copy-detail-btn" data-detail-id="${esc(item.id)}">Copy details</button>
+                  </div>
+                </details>
+              ` : ""}
             </div>
           </div>
         `).join("")
@@ -570,6 +579,22 @@ export function setupNotifications({ isEditing = null } = {}) {
         onPanelChange?.(prefs, history);
       };
     }
+
+    panelContainer.querySelectorAll(".np-copy-detail-btn").forEach(btn => {
+      btn.onclick = async () => {
+        const entry = history.find(h => h.id === btn.dataset.detailId);
+        if (!entry?.details) return;
+        try {
+          await navigator.clipboard.writeText(entry.details);
+          btn.textContent = "Copied";
+          setTimeout(() => {
+            if (btn.isConnected) btn.textContent = "Copy details";
+          }, 1400);
+        } catch {
+          btn.textContent = "Select text to copy";
+        }
+      };
+    });
   }
 
   function updatePrefs(patch) {
@@ -587,14 +612,17 @@ export function setupNotifications({ isEditing = null } = {}) {
     actionLabel = "",
     onAction = null,
     silentToast = false,
-    dedupeKey = ""
+    dedupeKey = "",
+    details = ""
   }) {
+    const cleanDetails = typeof details === "string" ? details.trim().slice(0, 4000) : "";
     const record = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       ts: Date.now(),
       level,
       title,
-      message
+      message,
+      ...(cleanDetails ? { details: cleanDetails } : {})
     };
     history = [record, ...history].slice(0, 40);
     saveJSON(GLOBAL_KEYS.notifHistory, history);

@@ -1,4 +1,4 @@
-Last updated: 2026-12-22
+Last updated: 2026-12-24
 
 # Storage and settings
 
@@ -31,6 +31,7 @@ This doc explains local persistence, the `localStorage` key map, appearance, not
   - `notifPrefs: "pn_notif_prefs"`
   - `notifHistory: "pn_notif_history"`
   - `downloadedModels: "pn_downloaded_models"`
+  - `webgpuLastError: "pn_webgpu_last_error"`
 - `loadJSON(key, fallback)` — `JSON.parse(localStorage.getItem(key))`; returns fallback on missing data or parse errors.
 - `saveJSON(key, value)` — `localStorage.setItem(key, JSON.stringify(value))`; ignores quota and private-browsing errors.
 - `generateId()` — `crypto.randomUUID()` with a timestamp/random fallback.
@@ -65,6 +66,7 @@ All app data stays in browser `localStorage`.
 | `pn_notif_prefs` | Global | Object | Toast toggles, position, duration, write-mode suppression, sound |
 | `pn_notif_history` | Global | Array of up to 40 events | Activity log |
 | `pn_downloaded_models` | Global | Object keyed by model ID | Tracked local model downloads |
+| `pn_webgpu_last_error` | Global | Object | Last captured WebGPU diagnostic snapshot (for on-demand debugging) |
 
 `shared/js/storage-inspector.js` classifies keys for the storage panel. Known keys show friendly labels and scopes. Unknown `pn_*` keys show as Workspace; `fc_*` keys show as Flashcards; other keys show as Other.
 
@@ -138,7 +140,7 @@ Both HTML entry points also run a small inline script in `<head>` that reads `pn
 
 ### Behavior
 
-- `notify(payload)` adds a history record (max 40), saves `pn_notif_history`, calls `showToast` unless `silentToast` is true, and re-renders the settings panel.
+- `notify(payload)` adds a history record (max 40; optional `details` is stored on the record only and rendered as a collapsed `Details` disclosure in the Activity Log), saves `pn_notif_history`, calls `showToast` unless `silentToast` is true, and re-renders the settings panel.
 - `showToast` respects `toastsEnabled`, `suppressInWriteMode` for non-errors while typing, and open `<dialog>` elements.
 - Toast markup uses a popover region `#toastRegion`. The region uses `showPopover()` with a `display: flex` fallback.
 - Up to 6 toasts stay in memory. The mobile deck shows at most 3 visible cards (`MAX_VISIBLE_TOASTS`) at `<= 600px`.

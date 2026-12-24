@@ -10,6 +10,7 @@ const KEY_CATALOG = {
   [GLOBAL_KEYS.notifPrefs]: { scope: "Global", label: "Notification Preferences" },
   [GLOBAL_KEYS.notifHistory]: { scope: "Global", label: "Activity Log" },
   [GLOBAL_KEYS.downloadedModels]: { scope: "Global", label: "Downloaded AI Models Registry" },
+  [GLOBAL_KEYS.webgpuLastError]: { scope: "Global", label: "Last WebGPU Diagnostic" },
   pn_notes: { scope: "Pretty notes", label: "Notes Library" },
   pn_active_id: { scope: "Pretty notes", label: "Active Note ID" },
   pn_custom_templates: { scope: "Pretty notes", label: "Custom Templates" },
@@ -48,6 +49,9 @@ export function summarizeValue(key, raw) {
     if (key === GLOBAL_KEYS.downloadedModels && parsed && typeof parsed === "object") {
       const count = Object.keys(parsed).length;
       return `${count} tracked model${count === 1 ? "" : "s"}`;
+    }
+    if (key === GLOBAL_KEYS.webgpuLastError && parsed && typeof parsed === "object") {
+      return parsed.stage ? `Stage: ${parsed.stage}` : "Diagnostic snapshot";
     }
     if (Array.isArray(parsed)) return `Array (${parsed.length} items)`;
     if (parsed && typeof parsed === "object") return `${Object.keys(parsed).length} field(s)`;
