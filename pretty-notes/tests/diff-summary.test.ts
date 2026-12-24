@@ -124,3 +124,75 @@ test("describeEdit reports spelling and punctuation (not rewritten sentences) fo
   assert.equal(summary.description, "Fixed spelling and punctuation. All facts kept.");
   assert.doesNotMatch(summary.description, NO_CAPS_RE);
 });
+
+test("describeEdit describes Markdown table conversion and only says Every word kept when true", () => {
+  const orig = "- Frontend: Maya\n- Backend: Liam\n- Design: Sora";
+  const out = [
+    "### Team Assignments",
+    "",
+    "| Role | Owner | Status |",
+    "| --- | --- | --- |",
+    "| Frontend | Maya | TBD |",
+    "| Backend | Liam | TBD |",
+    "| Design | Sora | TBD |"
+  ].join("\n");
+  const run = { orig, out, choices: {} as Record<number, string>, defaultChoice: "orig" };
+  const res = repair(run, 0, false, "pretty");
+  const finalText = buildFinal(res.parts);
+
+  const summary = describeEdit({
+    action: "pretty",
+    reviewMode: "pretty",
+    origText: orig,
+    finalText,
+    flags: res.flags,
+    fallbackCount: res.fallback ? 1 : 0,
+    restructured: false
+  });
+  assert.equal(res.fallback, false);
+  assert.match(summary.description, /organized data into a table/i);
+  assert.match(summary.description, /Every word kept\./);
+
+  const headerFlag = res.flags.find(f => f.now.includes("Role"));
+  assert.ok(headerFlag);
+  run.choices[headerFlag.flagIdx] = "model";
+  const keptRes = repair(run, 0, false, "pretty");
+  const keptSummary = describeEdit({
+    action: "pretty",
+    reviewMode: "pretty",
+    origText: orig,
+    finalText: buildFinal(keptRes.parts),
+    flags: keptRes.flags,
+    fallbackCount: 0,
+    restructured: false
+  });
+  assert.match(keptSummary.description, /organized data into a table/i);
+  assert.match(keptSummary.description, /1 wording edit kept\./);
+  assert.doesNotMatch(keptSummary.description, /Every word kept\./);
+});
+
+test("describeEdit never claims Every word kept on fallback-overridden drafts or missing words", () => {
+  const overridden = describeEdit({
+    action: "pretty",
+    reviewMode: "pretty",
+    origText: "alpha beta gamma delta epsilon",
+    finalText: "completely different unrelated output words here now",
+    flags: [],
+    fallbackCount: 0,
+    fallbackOverriddenCount: 1,
+    restructured: false
+  });
+  assert.equal(overridden.description, "Using model draft. Review wording before accepting.");
+  assert.doesNotMatch(overridden.description, /Every word kept/i);
+
+  const missingWord = describeEdit({
+    action: "pretty",
+    reviewMode: "pretty",
+    origText: "alpha beta gamma",
+    finalText: "alpha gamma",
+    flags: [],
+    fallbackCount: 0,
+    restructured: false
+  });
+  assert.doesNotMatch(missingWord.description, /Every word kept/i);
+});

@@ -2,7 +2,8 @@ export const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", "
 
 export const mask = s => s
   .replace(/^([ \t]*```)([\w+#.-]+)/gm, (_, a, b) => a + " ".repeat(b.length))
-  .replace(/<\/?(?:u|b|strong|i|em|s|del|mark|p|div|h[1-6]|blockquote|hr)(?:\s+(?:align="(?:left|center|right)"|data-indent="\d+"))*\s*\/?>/gi, tag => " ".repeat(tag.length));
+  .replace(/^([ \t]*(?:[-*+]|\d+\.)[ \t]+\[)([xX])(\](?:[ \t]|$))/gm, (_, a, _x, c) => a + " " + c)
+  .replace(/<\/?(?:u|b|strong|i|em|s|del|mark|p|div|h[1-6]|blockquote|hr|br)(?:\s+(?:align="(?:left|center|right)"|data-indent="\d+"))*\s*\/?>/gi, tag => " ".repeat(tag.length));
 
 export const stripAccentsQuotes = s => s.normalize("NFD").replace(/\p{M}|['’]/gu, "");
 
@@ -12,6 +13,51 @@ export const words = s => [...mask(s).matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N
   s: m.index,
   e: m.index + m[0].length
 }));
+
+export function countBagMatches(a, b) {
+  const counts = new Map();
+  for (const w of a) counts.set(w.k, (counts.get(w.k) || 0) + 1);
+  let matched = 0;
+  for (const w of b) {
+    const c = counts.get(w.k);
+    if (c > 0) {
+      matched++;
+      counts.set(w.k, c - 1);
+    }
+  }
+  return matched;
+}
+
+export function countMarkdownTables(text) {
+  return (String(text || "").match(/^\s*\|[\s:|-]+\|\s*$/gm) || [])
+    .filter(line => line.includes("-")).length;
+}
+
+export function shouldFallbackToOriginal({ origWords, outWords, matchedCount, origText = "", outText = "", reviewMode = "pretty" }) {
+  const aLen = origWords.length;
+  const bLen = outWords.length;
+  if (!aLen || !bLen) return true;
+
+  if (reviewMode === "polish") {
+    return matchedCount / aLen < 0.35 || matchedCount / bLen < 0.35;
+  }
+
+  // Pretty mode: allow small word edits, reordering, and added Markdown layout
+  // (headings, lists, tables). Only fall back on truly unusable or rewritten output.
+  const bagMatched = countBagMatches(origWords, outWords);
+  const bagRecall = bagMatched / aLen;
+  const bagPrecision = bagMatched / bLen;
+
+  // Short notes/selections where every original word is kept with modest layout labels.
+  if (aLen <= 6 && bagRecall === 1 && bLen <= aLen + 6) return false;
+  // Single-word addition, removal, or change keeping at least one original word.
+  if (bagMatched >= 1 && (aLen - bagMatched) <= 1 && (bLen - bagMatched) <= 1) return false;
+
+  const addedTable = countMarkdownTables(outText) > countMarkdownTables(origText);
+  if (addedTable && bagRecall >= 0.5 && bagPrecision >= 0.2) return false;
+
+  return bagRecall < 0.35 || bagPrecision < 0.35;
+}
 
 export function align(a, b) {
   const n = a.length;
@@ -61,8 +107,24 @@ export function preserveCaseFromModel(orig, mod) {
   return orig;
 }
 
+function pushDeletionPreservingTablePipes(edits, out, start, end) {
+  const raw = out.slice(start, end);
+  if (!raw.includes("|")) {
+    edits.push({ s: start, e: end, t: raw, k: "del" });
+    return;
+  }
+  let offset = 0;
+  for (const segment of raw.split(/([ \t]*\|[ \t]*|\r?\n+)/)) {
+    if (!segment) continue;
+    if (!/^(?:[ \t]*\|[ \t]*|\r?\n+)$/.test(segment)) {
+      edits.push({ s: start + offset, e: start + offset + segment.length, t: segment, k: "del" });
+    }
+    offset += segment.length;
+  }
+}
+
 export function repair(run, runIdx, keepCase, reviewMode = "pretty") {
-  const out = run.out.trim().replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/, "$1");
+  const out = String(run.out || "").trim().replace(/^```(?:markdown|md)?[ \t]*\r?\n([\s\S]*)\r?\n```$/i, "$1");
   const orig = run.orig;
   const choices = run.choices || (run.choices = {});
   const defChoice = run.defaultChoice || "orig";
@@ -70,12 +132,37 @@ export function repair(run, runIdx, keepCase, reviewMode = "pretty") {
   const B = words(out);
   const M = align(A, B);
 
-  if (reviewMode === "template" && (!A.length || M.length / A.length < 0.35 || M.length / B.length < 0.35)) {
-    return { parts: [{ t: out, k: "mod" }], flags: [], cases: 0, fallback: false, restructured: true };
+  if (reviewMode === "template" && (!A.length || !B.length || M.length / A.length < 0.35 || M.length / B.length < 0.35)) {
+    return { parts: [{ t: out, k: "mod" }], flags: [], cases: 0, fallback: false, restructured: true, runIdx };
   }
-  const minRatio = reviewMode === "polish" ? 0.35 : 0.6;
-  if (!A.length || M.length / A.length < minRatio || M.length / B.length < minRatio) {
-    return { parts: [{ t: orig }], flags: [], cases: 0, fallback: true };
+  const wouldFallback = shouldFallbackToOriginal({
+    origWords: A,
+    outWords: B,
+    matchedCount: M.length,
+    origText: orig,
+    outText: out,
+    reviewMode
+  });
+  if (wouldFallback) {
+    if (run.useModelDraft && out.trim()) {
+      return {
+        parts: [{ t: out, k: "mod" }],
+        flags: [],
+        cases: 0,
+        fallback: false,
+        fallbackOverridden: true,
+        hasModelDraft: true,
+        runIdx
+      };
+    }
+    return {
+      parts: [{ t: orig }],
+      flags: [],
+      cases: 0,
+      fallback: true,
+      hasModelDraft: Boolean(out.trim()),
+      runIdx
+    };
   }
 
   const edits = [];
@@ -109,11 +196,16 @@ export function repair(run, runIdx, keepCase, reviewMode = "pretty") {
       const src = ow.length ? orig.slice(ow[0].s, ow.at(-1).e) : "";
       if (choice === "orig") {
         if (mw.length) {
-          edits.push({ s: mw[0].s, e: mw.at(-1).e, t: src.replace(/\s*\n\s*/g, " "), k: ow.length ? "fix" : "del" });
+          if (ow.length) {
+            edits.push({ s: mw[0].s, e: mw.at(-1).e, t: src.replace(/\s*\n\s*/g, " "), k: "fix" });
+          } else {
+            pushDeletionPreservingTablePipes(edits, out, mw[0].s, mw.at(-1).e);
+          }
         } else {
           const at = pj >= 0 ? B[pj].e : (B[j] ? B[j].s : out.length);
-          const nl = /\n/.test(orig.slice(pi >= 0 ? A[pi].e : 0, ow[0].s));
-          edits.push({ s: at, e: at, t: pj >= 0 ? (nl ? "\n" : " ") + src : src + "\n", k: "fix" });
+          const beforeNl = /\n/.test(orig.slice(pi >= 0 ? A[pi].e : 0, ow[0].s));
+          const afterNl = /\n/.test(orig.slice(ow.at(-1).e, i < A.length ? A[i].s : orig.length));
+          edits.push({ s: at, e: at, t: pj >= 0 ? (beforeNl ? "\n" : " ") + src : src + (afterNl ? "\n" : " "), k: "fix" });
         }
       } else if (mw.length) {
         edits.push({ s: mw[0].s, e: mw.at(-1).e, t: out.slice(mw[0].s, mw.at(-1).e), k: "mod" });
@@ -150,7 +242,29 @@ export function repair(run, runIdx, keepCase, reviewMode = "pretty") {
     pos = e.e;
   }
   parts.push({ t: out.slice(pos) });
-  return { parts, flags, cases, fallback: false };
+  return { parts, flags, cases, fallback: false, runIdx };
+}
+
+export const AUTO_CLEANUP_LABELS = [
+  "a harmless formatting artifact or obvious spelling typo",
+  "a changed, added, or missing word that alters the note"
+];
+
+export async function applyAutoCleanup({ runs, flags, classify, onProgress = undefined, checkAbort = undefined }) {
+  if (!flags.length) return 0;
+  for (let i = 0; i < flags.length; i++) {
+    if (checkAbort) checkAbort();
+    const f = flags[i];
+    if (onProgress) onProgress(i, flags.length);
+    const premise = `Original snippet: "${f.origCtx}" -> Edited snippet: "${f.modCtx}"`;
+    const out = await classify(premise, AUTO_CLEANUP_LABELS, {
+      question: "Which description best fits this edit?",
+      hypothesis_template: "This edit is {}."
+    });
+    if (checkAbort) checkAbort();
+    runs[f.runIdx].choices[f.flagIdx] = out.labels[0] === AUTO_CLEANUP_LABELS[0] ? "model" : "orig";
+  }
+  return flags.length;
 }
 
 export function buildFinal(parts) {

@@ -1,4 +1,4 @@
-import { stripAccentsQuotes } from "./diff-repair.js";
+import { countBagMatches, stripAccentsQuotes, words } from "./diff-repair.js";
 
 function countStructure(text) {
   const src = String(text || "");
@@ -179,6 +179,7 @@ function tonePhrase(action) {
  *   finalText?: string,
  *   flags?: Array<{ type?: string, was?: string, now?: string, choice?: string }>,
  *   fallbackCount?: number,
+ *   fallbackOverriddenCount?: number,
  *   restructured?: boolean,
  *   scopeWordCount?: number
  * }} [opts]
@@ -190,6 +191,7 @@ export function describeEdit({
   finalText = "",
   flags = [],
   fallbackCount = 0,
+  fallbackOverriddenCount = 0,
   restructured = false,
   scopeWordCount = 0
 } = {}) {
@@ -202,11 +204,18 @@ export function describeEdit({
   const punctChanged = punctBefore.sig !== punctAfter.sig;
   const sentencesChanged = countRewrittenSentences(origText, finalText);
   const { spelling, reworded } = classifyKeptFlags(keptFlags);
+  const origWords = words(origText);
+  const finalWords = words(finalText);
+  const matchedWords = countBagMatches(origWords, finalWords);
+  const everyWordKept = origWords.length > 0
+    && matchedWords === origWords.length
+    && keptFlags.length === 0
+    && fallbackOverriddenCount === 0;
 
   let lead = "";
   let safety = "";
 
-  if (fallbackCount > 0 && keptFlags.length === 0 && !structPhrases.length) {
+  if (fallbackCount > 0 && keptFlags.length === 0 && !structPhrases.length && !fallbackOverriddenCount) {
     lead = fallbackCount === 1
       ? "Left 1 section unchanged because the draft drifted too far"
       : `Left ${fallbackCount} sections unchanged because the draft drifted too far`;
@@ -221,6 +230,10 @@ export function describeEdit({
   } else if (effectiveAction === "pretty" || reviewMode === "pretty") {
     if (structPhrases.length) {
       lead = capFirst(formatListJoin(structPhrases));
+    } else if (fallbackOverriddenCount > 0 && keptFlags.length === 0) {
+      lead = fallbackOverriddenCount === 1
+        ? "Using model draft"
+        : `Using ${fallbackOverriddenCount} model drafts`;
     } else if (keptFlags.length > 0) {
       lead = "Adjusted layout and phrasing";
     } else if (origText.trim() !== finalText.trim()) {
@@ -229,10 +242,14 @@ export function describeEdit({
       lead = "No layout changes needed";
     }
 
-    if (keptFlags.length === 0) {
+    if (fallbackOverriddenCount > 0 && !everyWordKept) {
+      safety = "Review wording before accepting.";
+    } else if (keptFlags.length > 0) {
+      safety = `${keptFlags.length} wording edit${keptFlags.length === 1 ? "" : "s"} kept.`;
+    } else if (everyWordKept || origWords.length === 0) {
       safety = "Every word kept.";
     } else {
-      safety = `${keptFlags.length} wording edit${keptFlags.length === 1 ? "" : "s"} kept.`;
+      safety = "Review wording before accepting.";
     }
   } else if (effectiveAction === "proofread") {
     const fixes = [];
@@ -282,7 +299,7 @@ export function describeEdit({
   }
 
   const notes = [];
-  if (fallbackCount > 0 && (keptFlags.length > 0 || structPhrases.length)) {
+  if (fallbackCount > 0 && (keptFlags.length > 0 || structPhrases.length || fallbackOverriddenCount > 0)) {
     notes.push(`${fallbackCount} part${fallbackCount === 1 ? "" : "s"} left unchanged`);
   }
 

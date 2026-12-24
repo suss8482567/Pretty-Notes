@@ -1,7 +1,7 @@
 import { renderBackendOptions } from "../../shared/js/providers-ui.js";
 import { GLOBAL_KEYS } from "../../shared/js/storage.js";
 import { PROMPTS } from "./constants.js";
-import { buildFinal, chunk, esc, repair } from "./diff-repair.js";
+import { applyAutoCleanup, buildFinal, chunk, esc, repair } from "./diff-repair.js";
 import { renderAiStreamText, renderDiffReview, renderDiffStreamState } from "./diff-view.js";
 import { checkAborted, ensureWebGpuFailureCaptured, formatAiError, getWebGPUInfo, loadClassifier, raceWithAbort, resolveRunner } from "./ai-runtime.js";
 import { setupDialogs } from "./dialogs.js";
@@ -894,6 +894,10 @@ function show() {
       runs[r].choices[fl] = cur === "model" ? "orig" : "model";
       show();
     },
+    onToggleFallback: r => {
+      runs[r].useModelDraft = !runs[r].useModelDraft;
+      show();
+    },
     onShowAllFlags: () => {
       showAllFlags = true;
       show();
@@ -1536,6 +1540,13 @@ $("aiReplace")?.addEventListener("click", () => {
 });
 
 $("autoclean").onclick = async () => {
+  const keep = $("keepcase").checked;
+  const allFlags = runs.map((r, idx) => repair(r, idx, keep, reviewMode)).flatMap(r => r.flags);
+  if (!allFlags.length) {
+    statusEl.textContent = "No flags to clean up.";
+    return;
+  }
+
   const btn = $("autoclean");
   const cancelBtn = $("cancel");
   const reqId = ++activeRequestId;
@@ -1556,32 +1567,13 @@ $("autoclean").onclick = async () => {
     await getWebGPUInfo();
     const clf = await loadClassifier(setSafeStatus, signal);
     checkAborted(signal);
-    const keep = $("keepcase").checked;
-    const allFlags = runs.map((r, idx) => repair(r, idx, keep, reviewMode)).flatMap(r => r.flags);
-    if (!allFlags.length) {
-      statusEl.textContent = "No flags to clean up.";
-      return;
-    }
-
-    const labels = [
-      "a harmless formatting artifact or obvious spelling typo",
-      "a changed, added, or missing word that alters the note"
-    ];
-    for (let i = 0; i < allFlags.length; i++) {
-      checkAborted(signal);
-      const f = allFlags[i];
-      setSafeStatus(`Auto cleanup: ${i + 1} / ${allFlags.length}…`);
-      const premise = `Original snippet: "${f.origCtx}" -> Edited snippet: "${f.modCtx}"`;
-      const out = await raceWithAbort(
-        clf(premise, labels, {
-          question: "Which description best fits this edit?",
-          hypothesis_template: "This edit is {}."
-        }),
-        signal
-      );
-      checkAborted(signal);
-      runs[f.runIdx].choices[f.flagIdx] = out.labels[0] === labels[0] ? "model" : "orig";
-    }
+    await applyAutoCleanup({
+      runs,
+      flags: allFlags,
+      classify: (premise, labels, opts) => raceWithAbort(clf(premise, labels, opts), signal),
+      onProgress: (i, total) => setSafeStatus(`Auto cleanup: ${i + 1} / ${total}…`),
+      checkAbort: () => checkAborted(signal)
+    });
     if (reqId !== activeRequestId) return;
     statusEl.textContent = "Auto cleanup complete.";
     show();

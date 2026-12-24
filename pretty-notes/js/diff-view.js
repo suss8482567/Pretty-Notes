@@ -22,13 +22,16 @@ export function renderDiffReview({
   scopeWordCount,
   showAllFlags,
   onToggleFlag,
+  onToggleFallback,
   onShowAllFlags
 }) {
   if (reviewEl) delete reviewEl.dataset.streaming;
   if (barEl) barEl.hidden = false;
 
   const allFlags = res.flatMap(r => r.flags);
+  const fallbackRuns = res.filter(r => r.fallback || r.fallbackOverridden);
   const fallbackCount = res.filter(r => r.fallback).length;
+  const fallbackOverriddenCount = res.filter(r => r.fallbackOverridden).length;
   const restructured = res.some(r => r.restructured);
   const hasFix = res.some(r => r.parts.some(p => p.k === "fix"));
   const hasMod = res.some(r => r.parts.some(p => p.k === "mod"));
@@ -41,6 +44,7 @@ export function renderDiffReview({
     finalText,
     flags: allFlags,
     fallbackCount,
+    fallbackOverriddenCount,
     restructured,
     scopeWordCount
   });
@@ -82,13 +86,25 @@ export function renderDiffReview({
   }
 
   if (flagsEl) {
-    if (!allFlags.length) {
+    if (!allFlags.length && !fallbackRuns.length) {
       flagsEl.innerHTML = "";
       flagsEl.hidden = true;
     } else {
       flagsEl.hidden = false;
+      const fallbackHtml = fallbackRuns.map(r => {
+        const idx = typeof r.runIdx === "number" ? r.runIdx : res.indexOf(r);
+        const labelPrefix = res.length > 1 ? `Section ${idx + 1}` : "Draft";
+        if (r.fallbackOverridden) {
+          return `<li class="flag-row flag-fallback"><span class="flag-text"><span class="flag-state">${labelPrefix} using full model draft</span></span><button type="button" class="ghost flag-btn fallback-btn" data-run="${idx}">Restore original</button></li>`;
+        }
+        if (r.hasModelDraft === false) {
+          return `<li class="flag-row flag-fallback"><span class="flag-text"><span class="flag-state">${labelPrefix} left unchanged (empty model reply)</span></span></li>`;
+        }
+        return `<li class="flag-row flag-fallback"><span class="flag-text"><span class="flag-state">${labelPrefix} left unchanged (draft drifted too far)</span></span><button type="button" class="ghost flag-btn fallback-btn" data-run="${idx}">Use model draft</button></li>`;
+      }).join("");
+
       const visible = showAllFlags ? allFlags : allFlags.slice(0, 60);
-      let html = visible.map(x => {
+      let html = fallbackHtml + visible.map(x => {
         const desc = x.type === "changed"
           ? `<span class="flag-del">“${esc(x.was)}”</span> <span class="flag-arrow" aria-hidden="true">→</span> <span class="flag-add">“${esc(x.now)}”</span>`
           : x.type === "removed"
@@ -103,9 +119,14 @@ export function renderDiffReview({
       }
       flagsEl.innerHTML = html;
 
-      flagsEl.querySelectorAll(".flag-btn").forEach(b => {
+      flagsEl.querySelectorAll(".flag-btn:not(.fallback-btn)").forEach(b => {
         b.onclick = () => onToggleFlag(Number(b.dataset.run), Number(b.dataset.flag));
       });
+      if (onToggleFallback) {
+        flagsEl.querySelectorAll(".fallback-btn").forEach(b => {
+          b.onclick = () => onToggleFallback(Number(b.dataset.run));
+        });
+      }
       const sab = flagsEl.querySelector("#showallflags");
       if (sab) sab.onclick = onShowAllFlags;
     }

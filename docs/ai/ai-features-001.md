@@ -193,19 +193,23 @@ The result goes to `lastAiRaw`. If the target note is still active, the app show
 
 ### Word extraction and alignment
 
-- `mask(s)` blanks out code fence language tags and rich HTML tags while preserving string length. This keeps tags and fence labels out of word comparisons.
+- `mask(s)` blanks out code fence language tags, task checkbox markers (`- [x]`), and rich HTML tags (including `<br>`) while preserving string length. This keeps tags, checkbox letters, and fence labels out of word comparisons.
 - `stripAccentsQuotes(s)` removes accents and straight or curly quotes.
 - `words(s)` returns word tokens with original text, start, end, and a normalized comparison key.
+- `countBagMatches(a, b)` counts order-independent multiset word matches for pretty-mode drift checks and accurate `"Every word kept."` summaries.
 - `align(a, b)` runs a Longest Common Subsequence (LCS) dynamic program and returns matched index pairs.
 
 ### `repair(run, runIdx, keepCase, reviewMode)`
 
-`repair` compares the run's original text (`run.orig`) with the model output (`run.out`). It strips a wrapping Markdown fence if the whole output is fenced.
+`repair` compares the run's original text (`run.orig`) with the model output (`run.out`). It strips a wrapping Markdown fence (including CRLF/trailing spaces) if the whole output is fenced.
 
-Safety guards:
+Safety guards (`shouldFallbackToOriginal`):
 
+- Empty original or empty/punctuation-only output (`!A.length || !B.length`) always triggers fallback (or `restructured: true` in `template` mode).
 - `template` mode accepts restructures when the word overlap is at least 0.35 on both sides. Otherwise it marks `restructured: true`.
-- Other modes require at least 0.6 overlap for `pretty` or 0.35 for `polish`. Below that, the run falls back to the original text with `fallback: true`, and the review summary says the part was left unformatted.
+- `polish` mode requires at least 0.35 LCS overlap on both sides.
+- `pretty` mode uses bag-of-words overlap instead of strict 0.6 LCS so single-word edits, reordered sections, and Markdown table/list conversions with added headers become normal per-word flags (restored to original by default, preserving table `|` separators when headers are deleted). Short notes/selections (<= 6 words) with all original words intact, single-word additions/removals/changes, and new Markdown tables (`bagRecall >= 0.5 && bagPrecision >= 0.2`) do not fall back. Only truly unusable, empty, or heavily rewritten output (`bagRecall < 0.35` or `bagPrecision < 0.35`) falls back with `fallback: true`.
+- Setting `run.useModelDraft = true` on a non-empty fallback chunk overrides fallback (`fallbackOverridden: true`) so the user can explicitly inspect and keep the model draft.
 
 For each gap between matched words, the function creates a flag with:
 
@@ -223,7 +227,7 @@ Case handling:
 - `keepCase` restores the original casing for matched words that differ only by case, accents, or quotes.
 - In `pretty` mode without `keepCase`, `preserveCaseFromModel` restores the original casing style when the model changes only case.
 
-`repair` returns marked parts (`fix`, `mod`, `del`, or plain), flags, case count, fallback state, and restructure state.
+`repair` returns marked parts (`fix`, `mod`, `del`, or plain), flags, case count, fallback state (`fallback`, `fallbackOverridden`, `hasModelDraft`), `runIdx`, and restructure state.
 
 ### Final text and chunks
 
@@ -235,12 +239,12 @@ Case handling:
 `show()` in `pretty-notes/js/app.js` delegates rendering to `renderDiffReview` (`pretty-notes/js/diff-view.js`) and `describeEdit` (`pretty-notes/js/diff-summary.js`):
 
 - Runs `repair` for every run, then `buildFinal`.
-- Shows the plain-language edit description first in `#sum` (for example `"Added a heading and split the text into a list. Every word kept."`, `"Fixed spelling and punctuation. Voice unchanged."`, or `"Rewrote 3 sentences for clarity. All facts kept."`). Never counts or mentions capitalisation changes.
+- Shows the plain-language edit description first in `#sum` (for example `"Added a heading and split the text into a list. Every word kept."`, `"Organized data into a table. Every word kept."`, `"Fixed spelling and punctuation. Voice unchanged."`, or `"Rewrote 3 sentences for clarity. All facts kept."`). Never counts or mentions capitalisation changes, and only emits `"Every word kept."` when every original word is actually present in `finalText` with no kept wording edits or fallback overrides.
 - Keeps `#revScope` as a quiet unboxed metadata line when reviewing a selection-only edit.
 - Renders a flat, hairline-separated diff surface (`#diff`, no nested boxes) with removed text in red (`<del>`), kept additions/edits in green (`<ins class="mod">`), restored originals in amber (`<ins class="fix">`), and unchanged text plain.
 - Shows a dynamic legend (`Removed`, `Added`, and `Original restored` only when present).
-- Shows up to 60 flat hairline change rows (`#flags`) with **Keep model** / **Restore original** buttons and a **Show all N changes** button when needed.
-- `#autoclean` appears when flags exist.
+- Shows up to 60 flat hairline change rows (`#flags`) with **Keep model** / **Restore original** buttons and a **Show all N changes** button when needed. When a chunk falls back with a non-empty model reply, renders a flat fallback row with **Use model draft** (toggling to **Restore original** when active).
+- `#autoclean` appears only when real flags exist (`allFlags.length > 0`).
 - `keepcase` checkbox reruns `show()`.
 - During generation, diff-review actions stream into `#review` via `renderDiffStreamState` (with `#cancel` visible and review actions hidden), and result-panel actions stream into `#aiPanel` via `renderAiStreamText` before final Markdown rendering. Cancelling aborts the stream and leaves the note untouched.
 
@@ -255,7 +259,7 @@ Actions:
 
 ### Auto cleanup
 
-`#autoclean` uses the Laya classifier to judge every current flag. For each flag it asks whether the edit is:
+`#autoclean` checks that real flags exist before loading WebGPU/Laya, then calls `applyAutoCleanup` (`pretty-notes/js/diff-repair.js`) with the Laya classifier to judge every current flag. For each flag it asks whether the edit is:
 
 1. A harmless formatting artifact or obvious typo, or
 2. A word change that alters the note.
