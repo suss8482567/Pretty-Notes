@@ -12,7 +12,7 @@ This doc explains how Pretty notes loads models, routes requests, calls external
 - `shared/js/ollama-config.js` — pure Ollama URL normalization, `reasoning_effort` retry check, embedding-aware model picker, setup commands, and diagnostics.
 - `shared/js/ollama-guide-ui.js` — collapsible OS-specific Ollama CORS setup guide with copy button inside the Ollama provider card.
 - `shared/js/ai-runtime.js` — model loading, abort handling, auto routing, external API calls, runner selection, error and label formatting, silent WebGPU diagnostic capture.
-- `shared/js/webgpu-diagnostics.js` — pure WebGPU error detection, non-throwing capability probe, failure record builder, and report formatter.
+- `shared/js/webgpu-diagnostics.js` — pure WebGPU error detection (including shader/pipeline errors), WGSL `shader-f16` compile probe (`probeShaderF16`), non-throwing capability probe, failure record builder, and report formatter.
 - `shared/js/webgpu-debug-ui.js` — collapsed on-demand WebGPU diagnostics disclosure mounted in Global Settings (`#sec-backend`).
 - `shared/styles/webgpu-debug.css` — flat hairline styles for the WebGPU diagnostics panel and collapsed Activity Log `Details` disclosure.
 - `shared/js/laya-router.js` — Laya Multilingual encoder, batch collator, softmax scoring, and runner.
@@ -77,9 +77,11 @@ The backend value stored in `pn_backend` is either `auto`, a local model key (`q
 - It calls `loadGen(key, signal, onStatus)` and returns `{ isExternal: false, label, run }`.
 - If a local model is already loaded, `activeGen` is reused. Switching to another local model disposes the old one first.
 
-`loadGen` loads the Transformers library, picks `q4f16` or `q4` based on `shader-f16`, and loads Qwen models with `Qwen3_5ForCausalLM` and other models with a `text-generation` pipeline. Both disable thinking output and strip `<think>...</think>` blocks. `createInterruptibleStoppingCriteria` lets **Cancel** stop generation. When a model is ready, `recordDownloadedModel` updates `pn_downloaded_models`.
+`getWebGPUInfo` verifies `shader-f16` by compiling a tiny `enable f16;` WGSL compute shader via `probeShaderF16` (cached for the browser session, also used by `loadClassifier` and Settings **Run Check**). If the adapter advertises `shader-f16` but shader compilation fails or triggers a validation error, `hasF16` is reported as `false`.
 
-`loadClassifier` reads `pn_laya_config` (`modelId`, `device`, `dtype`) via `loadLayaConfigState()`. By default it uses `onnx-community/laya-multilingual-ONNX` and prefers WebGPU `fp16` when `shader-f16` is supported, then WebGPU `fp32`, then WASM `fp32`. Changing the Laya config signature disposes the cached instance and reloads on the next call. It records the download with `recordDownloadedModel`.
+`loadGen` loads the Transformers library, picks `["q4f16", "q4"]` when `hasF16` is `true` or `["q4"]` when `hasF16` is `false` (never falling back into `q4f16`), and loads Qwen models with `Qwen3_5ForCausalLM` and other models with a `text-generation` pipeline. Both disable thinking output and strip `<think>...</think>` blocks. If a `q4f16` model fails during inference with a WebGPU shader/pipeline error, it marks the session f16 cache false, disposes the broken instance, reloads once with `["q4"]`, and retries inference once (recording both attempts in the diagnostics snapshot if the retry also fails). `createInterruptibleStoppingCriteria` lets **Cancel** stop generation. When a model is ready, `recordDownloadedModel` updates `pn_downloaded_models`.
+
+`loadClassifier` reads `pn_laya_config` (`modelId`, `device`, `dtype`) via `loadLayaConfigState()`. By default it uses `onnx-community/laya-multilingual-ONNX` and prefers WebGPU `fp16` when the `probeShaderF16` check succeeds, then WebGPU `fp32`, then WASM `fp32`. When `hasF16` is `false` (or `forceNonF16` is set), it uses `fp32` instead of `fp16`. In `routeModel`, if `fp16` fails during inference with a WebGPU shader/pipeline error, it marks the session f16 cache false, reloads once with `fp32`, and retries once (recording both attempts on failure). Changing the Laya config signature disposes the cached instance and reloads on the next call. It records the download with `recordDownloadedModel`.
 
 ### Abort handling
 

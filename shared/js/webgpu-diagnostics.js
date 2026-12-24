@@ -13,8 +13,39 @@ const WEBGPU_ERROR_PATTERNS = [
   "gpuadapter",
   "gpudevice",
   "dawn:",
-  "dawn "
+  "dawn ",
+  "shadermodule",
+  "compute pipeline",
+  "deferred dispatch",
+  "no cached or pending pipeline",
+  "extension 'f16'",
+  "createcomputepipeline",
+  "createshadermodule",
+  "wgsl"
 ];
+
+const SHADER_OR_PIPELINE_PATTERNS = [
+  "shadermodule",
+  "compute pipeline",
+  "deferred dispatch",
+  "no cached or pending pipeline",
+  "extension 'f16'",
+  "'f16' is not allowed",
+  "createcomputepipeline",
+  "createshadermodule",
+  "wgsl",
+  "unsupported dtype q4f16",
+  "unsupported dtype fp16"
+];
+
+export const F16_PROBE_WGSL = `
+enable f16;
+@group(0) @binding(0) var<storage, read_write> pn_out: array<f16>;
+@compute @workgroup_size(1)
+fn main() {
+  pn_out[0] = pn_out[0] + f16(1.0);
+}
+`.trim();
 
 export function isWebGpuError(err) {
   const parts = [
@@ -24,6 +55,103 @@ export function isWebGpuError(err) {
   ];
   const raw = parts.filter(Boolean).join(" ").toLowerCase();
   return WEBGPU_ERROR_PATTERNS.some(token => raw.includes(token));
+}
+
+export function isShaderOrPipelineError(err) {
+  const parts = [
+    err?.message,
+    err?.cause?.message,
+    typeof err === "string" ? err : err?.message ? "" : String(err ?? "")
+  ];
+  const raw = parts.filter(Boolean).join(" ").toLowerCase();
+  if (SHADER_OR_PIPELINE_PATTERNS.some(token => raw.includes(token))) return true;
+  if (raw.includes("f16") && (raw.includes("shader") || raw.includes("pipeline") || raw.includes("extension") || raw.includes("not allowed") || raw.includes("unsupported"))) {
+    return true;
+  }
+  return false;
+}
+
+export async function probeShaderF16(adapter, { timeoutMs = 1500 } = {}) {
+  if (!adapter?.features?.has?.("shader-f16")) {
+    return { supported: false, reason: "feature-missing", error: "" };
+  }
+  if (typeof adapter.requestDevice !== "function") {
+    return { supported: false, reason: "no-request-device", error: "adapter.requestDevice is unavailable" };
+  }
+
+  const runWithTimeout = (promise, label) => {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  };
+
+  let device = null;
+  try {
+    device = await runWithTimeout(
+      adapter.requestDevice({ requiredFeatures: ["shader-f16"] }),
+      "requestDevice(shader-f16)"
+    );
+    if (!device || typeof device.createShaderModule !== "function") {
+      return { supported: false, reason: "no-create-shader", error: "device.createShaderModule is unavailable" };
+    }
+
+    const hasErrorScope = typeof device.pushErrorScope === "function" && typeof device.popErrorScope === "function";
+    if (hasErrorScope) {
+      try {
+        device.pushErrorScope("validation");
+      } catch {
+        // Ignore if error scope cannot be pushed.
+      }
+    }
+
+    const module = device.createShaderModule({ code: F16_PROBE_WGSL });
+    if (module && typeof module.getCompilationInfo === "function") {
+      const info = await runWithTimeout(module.getCompilationInfo(), "getCompilationInfo()");
+      const messages = Array.isArray(info?.messages) ? info.messages : [];
+      const firstErr = messages.find(m => m?.type === "error");
+      if (firstErr) {
+        if (hasErrorScope) {
+          try {
+            await runWithTimeout(device.popErrorScope(), "popErrorScope()");
+          } catch {
+            // Ignore cleanup pop failure.
+          }
+        }
+        return {
+          supported: false,
+          reason: "shader-compile-error",
+          error: String(firstErr.message || "f16 shader compilation failed").trim()
+        };
+      }
+    }
+
+    if (hasErrorScope) {
+      const scopeErr = await runWithTimeout(device.popErrorScope(), "popErrorScope()");
+      if (scopeErr) {
+        return {
+          supported: false,
+          reason: "validation-error",
+          error: String(scopeErr.message || scopeErr).trim()
+        };
+      }
+    }
+
+    return { supported: true, reason: "ok", error: "" };
+  } catch (err) {
+    return {
+      supported: false,
+      reason: "probe-error",
+      error: formatErrorBrief(err)
+    };
+  } finally {
+    try {
+      device?.destroy?.();
+    } catch {
+      // Ignore cleanup errors.
+    }
+  }
 }
 
 function safeReadInfo(adapter) {
@@ -123,12 +251,24 @@ export function deriveWebGpuDiagnosis(snapshot) {
       hints
     };
   }
-  if (!snapshot.defaultAdapter?.features?.shaderF16) {
+  const f16Flag = Boolean(snapshot.defaultAdapter?.features?.shaderF16);
+  const f16Usable = snapshot.defaultAdapter?.features?.shaderF16Usable;
+  if (f16Flag && f16Usable === false) {
+    hints.push(
+      `Adapter advertises shader-f16, but f16 shader compilation failed${snapshot.defaultAdapter.features.shaderF16Error ? ` (${snapshot.defaultAdapter.features.shaderF16Error})` : ""}. Using non-f16 models automatically.`
+    );
+    return {
+      status: "ok",
+      summary: "WebGPU ready (shader-f16 blocked by browser; using non-f16).",
+      hints
+    };
+  }
+  if (!f16Flag) {
     hints.push("shader-f16 is missing; models will fall back to q4 / fp32 which uses more memory.");
   }
   return {
     status: "ok",
-    summary: snapshot.defaultAdapter?.features?.shaderF16
+    summary: f16Flag
       ? "WebGPU ready (shader-f16 supported)."
       : "WebGPU ready (without shader-f16).",
     hints
@@ -225,6 +365,14 @@ export async function probeWebGPU(options = {}) {
       } catch (err) {
         snapshot.deviceCheck = { ok: false, error: formatErrorBrief(err) };
       }
+
+      if (snapshot.defaultAdapter?.features?.shaderF16) {
+        const f16Probe = await probeShaderF16(adapter, { timeoutMs: Math.min(timeoutMs, 1500) });
+        snapshot.defaultAdapter.features.shaderF16Usable = f16Probe.supported;
+        if (!f16Probe.supported && f16Probe.error) {
+          snapshot.defaultAdapter.features.shaderF16Error = f16Probe.error;
+        }
+      }
     }
   }
 
@@ -303,7 +451,15 @@ export function formatWebGpuReport(input) {
         const info = probe.defaultAdapter.info || {};
         const desc = [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(" / ");
         lines.push(`Default adapter: ok${desc ? ` (${desc})` : ""}${info.isFallbackAdapter ? " [fallback]" : ""}`);
-        lines.push(`shader-f16: ${probe.defaultAdapter.features?.shaderF16 ? "yes" : "no"} (${probe.defaultAdapter.features?.featureCount ?? 0} features)`);
+        const f16 = probe.defaultAdapter.features;
+        const f16Label = f16?.shaderF16
+          ? (f16.shaderF16Usable === false
+              ? `advertised but blocked${f16.shaderF16Error ? ` (${f16.shaderF16Error})` : ""}`
+              : f16.shaderF16Usable === true
+                ? "yes (shader verified)"
+                : "yes")
+          : "no";
+        lines.push(`shader-f16: ${f16Label} (${f16?.featureCount ?? 0} features)`);
         if (probe.defaultAdapter.limits) {
           lines.push(
             `Limits: maxBufferSize=${formatMb(probe.defaultAdapter.limits.maxBufferSize)}, `

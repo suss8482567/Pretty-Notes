@@ -22,7 +22,9 @@ import { loadLayaConfigState, recordDownloadedModel, saveWebGpuLastError } from 
 import {
   buildWebGpuFailureRecord,
   formatWebGpuReport,
+  isShaderOrPipelineError,
   isWebGpuError,
+  probeShaderF16,
   probeWebGPU
 } from "./webgpu-diagnostics.js";
 
@@ -37,6 +39,39 @@ const genLoadPromises = new Map();
 let tfPromise = null;
 const capturedReportByObj = new WeakMap();
 let lastPrimitiveCapture = { key: "", report: "", ts: 0 };
+let cachedF16Probe = null;
+let cachedF16ProbePromise = null;
+
+export function resetF16ProbeCache() {
+  cachedF16Probe = null;
+  cachedF16ProbePromise = null;
+}
+
+function isF16Dtype(dtype) {
+  return dtype === "q4f16" || dtype === "fp16";
+}
+
+async function detectWebGpuF16(adapter, { bypassF16Cache = false } = {}) {
+  if (!adapter?.features?.has?.("shader-f16")) {
+    return { supported: false, reason: "feature-missing", error: "" };
+  }
+  if (!bypassF16Cache && cachedF16Probe) {
+    return cachedF16Probe;
+  }
+  if (!bypassF16Cache && cachedF16ProbePromise) {
+    return cachedF16ProbePromise;
+  }
+  const promise = probeShaderF16(adapter, { timeoutMs: 1500 })
+    .then(result => {
+      if (!bypassF16Cache) cachedF16Probe = result;
+      return result;
+    })
+    .finally(() => {
+      if (!bypassF16Cache) cachedF16ProbePromise = null;
+    });
+  if (!bypassF16Cache) cachedF16ProbePromise = promise;
+  return promise;
+}
 
 function errorLookupKey(err) {
   return String(err?.message || err || "").trim();
@@ -173,14 +208,16 @@ function createInterruptibleStoppingCriteria(T, signal) {
   }
 }
 
-export async function loadClassifier(onStatus, signal = null) {
+export async function loadClassifier(onStatus, signal = null, options = {}) {
   checkAborted(signal);
   const layaCfg = loadLayaConfigState();
-  const desiredSig = getLayaSignature(layaCfg);
+  const effectiveDtype = options.forceNonF16 && layaCfg.dtype === "fp16" ? "fp32" : layaCfg.dtype;
+  const effectiveCfg = effectiveDtype === layaCfg.dtype ? layaCfg : { ...layaCfg, dtype: effectiveDtype };
+  const desiredSig = getLayaSignature(effectiveCfg);
   const modelId = layaCfg.modelId;
   const modelLabel = getLayaDisplayLabel(layaCfg);
 
-  if (classifierInstance && classifierSignature === desiredSig) {
+  if (!options.forceNonF16 && classifierInstance && classifierSignature === desiredSig) {
     recordDownloadedModel({
       id: classifierModelId,
       key: "classifier",
@@ -191,7 +228,7 @@ export async function loadClassifier(onStatus, signal = null) {
     return classifierInstance;
   }
 
-  if (classifierInstance && classifierSignature !== desiredSig) {
+  if (classifierInstance && (options.forceNonF16 || classifierSignature !== desiredSig)) {
     try {
       await classifierInstance.dispose?.();
     } catch {
@@ -205,7 +242,7 @@ export async function loadClassifier(onStatus, signal = null) {
     if (!signal?.aborted) onStatus?.(msg);
   };
 
-  if (!classifierPromise || classifierSignature !== desiredSig) {
+  if (options.forceNonF16 || !classifierPromise || classifierSignature !== desiredSig) {
     const tracker = makeProgressTracker("Downloading decision model", msg => safeStatus(msg), signal);
     const activeSig = desiredSig;
     classifierSignature = activeSig;
@@ -219,7 +256,10 @@ export async function loadClassifier(onStatus, signal = null) {
         try {
           const adapter = await navigator.gpu.requestAdapter();
           hasGpu = Boolean(adapter);
-          hasF16 = Boolean(adapter?.features.has("shader-f16"));
+          if (adapter && !options.forceNonF16) {
+            const f16Result = await detectWebGpuF16(adapter, { bypassF16Cache: Boolean(options.bypassF16Cache) });
+            hasF16 = f16Result.supported;
+          }
         } catch {
           hasGpu = false;
         }
@@ -227,7 +267,7 @@ export async function loadClassifier(onStatus, signal = null) {
 
       const candidates = buildLayaLoadCandidates({
         device: layaCfg.device,
-        dtype: layaCfg.dtype,
+        dtype: effectiveDtype,
         hasGpu,
         hasF16
       });
@@ -362,7 +402,7 @@ export async function ensureWebGpuFailureCaptured(stage, err) {
   return "";
 }
 
-export async function getWebGPUInfo() {
+export async function getWebGPUInfo(options = {}) {
   if (!navigator.gpu) {
     const err = new Error("WebGPU isn't available in this browser (configure an external provider in Global Settings).");
     await captureWebGpuFailure("adapter-check", err);
@@ -380,7 +420,8 @@ export async function getWebGPUInfo() {
     await captureWebGpuFailure("adapter-check", err);
     throw err;
   }
-  return { hasF16: adapter.features.has("shader-f16") };
+  const f16Result = await detectWebGpuF16(adapter, { bypassF16Cache: Boolean(options.bypassF16Cache) });
+  return { hasF16: f16Result.supported, f16Reason: f16Result.reason, f16Error: f16Result.error };
 }
 
 export async function loadGen(key, signal, onStatus, options = {}) {
@@ -400,7 +441,7 @@ export async function loadGen(key, signal, onStatus, options = {}) {
   if (!task) {
     let lastAttempts = null;
     task = (async () => {
-      const { hasF16 } = await getWebGPUInfo();
+      const { hasF16 } = await getWebGPUInfo({ bypassF16Cache: Boolean(options.bypassF16Cache) });
       navigator.storage?.persist?.();
 
       if (activeGen && activeGen.key !== key) {
@@ -415,26 +456,25 @@ export async function loadGen(key, signal, onStatus, options = {}) {
 
       safeStatus("Loading model library…");
       const T = await tfLoader();
-      const dtypes = hasF16 ? ["q4f16", "q4"] : ["q4", "q4f16"];
+      const dtypes = hasF16 ? ["q4f16", "q4"] : ["q4"];
       const tracker = makeProgressTracker(`Downloading ${M.label}`, msg => safeStatus(msg), signal);
-      let usedDtype = dtypes[0];
-      let entry;
 
-      if (!M.qwen) {
+      const loadPipelineBackend = async dtypeList => {
         let g;
+        let usedDtype = dtypeList[0];
         const attempts = [];
-        for (let i = 0; i < dtypes.length; i++) {
+        for (let i = 0; i < dtypeList.length; i++) {
           try {
-            usedDtype = dtypes[i];
+            usedDtype = dtypeList[i];
             g = await T.pipeline("text-generation", M.id, {
               dtype: usedDtype,
               device: "webgpu",
               progress_callback: tracker.callback
             });
-            break;
+            return { g, usedDtype };
           } catch (e) {
             attempts.push({ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(e) });
-            if (i === dtypes.length - 1) {
+            if (i === dtypeList.length - 1) {
               if (e && typeof e === "object") {
                 try {
                   e.__webgpuAttempts = attempts;
@@ -447,52 +487,25 @@ export async function loadGen(key, signal, onStatus, options = {}) {
             }
           }
         }
-        entry = {
-          key,
-          dispose: () => g.dispose(),
-          fn: async (system, user, n, runSignal) => {
-            checkAborted(runSignal);
-            const stop = createInterruptibleStoppingCriteria(T, runSignal);
-            try {
-              const genPromise = g(
-                [{ role: "system", content: system }, { role: "user", content: user }],
-                {
-                  max_new_tokens: n,
-                  do_sample: false,
-                  tokenizer_encode_kwargs: { enable_thinking: false },
-                  ...(stop ? { stopping_criteria: [stop.criteria] } : {})
-                }
-              );
-              const res = await raceWithAbort(genPromise, runSignal);
-              return res[0].generated_text.at(-1).content;
-            } catch (err) {
-              if (err?.name !== "AbortError") {
-                await captureWebGpuFailure("inference", err, {
-                  attempts: [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }]
-                });
-              }
-              throw err;
-            } finally {
-              stop?.cleanup();
-            }
-          }
-        };
-      } else {
-        const tok = await T.AutoTokenizer.from_pretrained(M.id);
+        throw new Error("No compatible WebGPU dtype available.");
+      };
+
+      const loadQwenBackend = async (tok, dtypeList) => {
         let model;
+        let usedDtype = dtypeList[0];
         const attempts = [];
-        for (let i = 0; i < dtypes.length; i++) {
+        for (let i = 0; i < dtypeList.length; i++) {
           try {
-            usedDtype = dtypes[i];
+            usedDtype = dtypeList[i];
             model = await T.Qwen3_5ForCausalLM.from_pretrained(M.id, {
               device: "webgpu",
               dtype: { embed_tokens: usedDtype, decoder_model_merged: usedDtype },
               progress_callback: tracker.callback
             });
-            break;
+            return { model, usedDtype };
           } catch (e) {
             attempts.push({ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(e) });
-            if (i === dtypes.length - 1) {
+            if (i === dtypeList.length - 1) {
               if (e && typeof e === "object") {
                 try {
                   e.__webgpuAttempts = attempts;
@@ -505,50 +518,164 @@ export async function loadGen(key, signal, onStatus, options = {}) {
             }
           }
         }
-        entry = {
+        throw new Error("No compatible WebGPU dtype available.");
+      };
+
+      const recordReady = dtype => {
+        const stats = tracker.getStats();
+        recordDownloadedModel({
+          id: M.id,
           key,
-          dispose: () => model.dispose(),
-          fn: async (system, user, n, runSignal) => {
-            checkAborted(runSignal);
-            const stop = createInterruptibleStoppingCriteria(T, runSignal);
-            try {
-              const inp = tok.apply_chat_template(
-                [{ role: "system", content: system }, { role: "user", content: user }],
-                { add_generation_prompt: true, return_dict: true, enable_thinking: false }
-              );
-              const genPromise = model.generate({
-                ...inp,
+          label: M.label,
+          kind: "webgpu",
+          dtype,
+          ...stats
+        });
+      };
+
+      let usedDtype = dtypes[0];
+      let entry;
+
+      if (!M.qwen) {
+        const initial = await loadPipelineBackend(dtypes);
+        let currentG = initial.g;
+        usedDtype = initial.usedDtype;
+        let retriedNonF16 = false;
+
+        const runPipeline = async (system, user, n, runSignal) => {
+          const stop = createInterruptibleStoppingCriteria(T, runSignal);
+          try {
+            const genPromise = currentG(
+              [{ role: "system", content: system }, { role: "user", content: user }],
+              {
                 max_new_tokens: n,
                 do_sample: false,
+                tokenizer_encode_kwargs: { enable_thinking: false },
                 ...(stop ? { stopping_criteria: [stop.criteria] } : {})
-              });
-              const out = await raceWithAbort(genPromise, runSignal);
-              return tok.batch_decode(out.slice(null, [inp.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0]
-                .replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
-            } catch (err) {
-              if (err?.name !== "AbortError") {
-                await captureWebGpuFailure("inference", err, {
-                  attempts: [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }]
-                });
               }
+            );
+            const res = await raceWithAbort(genPromise, runSignal);
+            return res[0].generated_text.at(-1).content;
+          } finally {
+            stop?.cleanup();
+          }
+        };
+
+        entry = {
+          key,
+          dispose: () => currentG.dispose(),
+          fn: async (system, user, n, runSignal) => {
+            checkAborted(runSignal);
+            try {
+              return await runPipeline(system, user, n, runSignal);
+            } catch (err) {
+              if (err?.name === "AbortError") throw err;
+              const attempts = [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }];
+              if (!retriedNonF16 && isF16Dtype(usedDtype) && isShaderOrPipelineError(err)) {
+                retriedNonF16 = true;
+                cachedF16Probe = {
+                  supported: false,
+                  reason: "inference-pipeline-error",
+                  error: summarizeAttemptError(err)
+                };
+                try {
+                  await currentG?.dispose?.();
+                } catch {
+                  // Ignore disposal errors before non-f16 fallback.
+                }
+                safeStatus("Retrying without f16…");
+                try {
+                  const fallback = await loadPipelineBackend(["q4"]);
+                  currentG = fallback.g;
+                  usedDtype = fallback.usedDtype;
+                  recordReady(usedDtype);
+                  return await runPipeline(system, user, n, runSignal);
+                } catch (retryErr) {
+                  attempts.push({ device: "webgpu", dtype: "q4", error: summarizeAttemptError(retryErr) });
+                  if (retryErr?.name !== "AbortError") {
+                    await captureWebGpuFailure("inference", retryErr, { attempts });
+                  }
+                  throw retryErr;
+                }
+              }
+              await captureWebGpuFailure("inference", err, { attempts });
               throw err;
-            } finally {
-              stop?.cleanup();
+            }
+          }
+        };
+      } else {
+        const tok = await T.AutoTokenizer.from_pretrained(M.id);
+        const initial = await loadQwenBackend(tok, dtypes);
+        let currentModel = initial.model;
+        usedDtype = initial.usedDtype;
+        let retriedNonF16 = false;
+
+        const runQwen = async (system, user, n, runSignal) => {
+          const stop = createInterruptibleStoppingCriteria(T, runSignal);
+          try {
+            const inp = tok.apply_chat_template(
+              [{ role: "system", content: system }, { role: "user", content: user }],
+              { add_generation_prompt: true, return_dict: true, enable_thinking: false }
+            );
+            const genPromise = currentModel.generate({
+              ...inp,
+              max_new_tokens: n,
+              do_sample: false,
+              ...(stop ? { stopping_criteria: [stop.criteria] } : {})
+            });
+            const out = await raceWithAbort(genPromise, runSignal);
+            return tok.batch_decode(out.slice(null, [inp.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0]
+              .replace(/<think>[\s\S]*?(<\/think>|$)/g, "");
+          } finally {
+            stop?.cleanup();
+          }
+        };
+
+        entry = {
+          key,
+          dispose: () => currentModel.dispose(),
+          fn: async (system, user, n, runSignal) => {
+            checkAborted(runSignal);
+            try {
+              return await runQwen(system, user, n, runSignal);
+            } catch (err) {
+              if (err?.name === "AbortError") throw err;
+              const attempts = [{ device: "webgpu", dtype: usedDtype, error: summarizeAttemptError(err) }];
+              if (!retriedNonF16 && isF16Dtype(usedDtype) && isShaderOrPipelineError(err)) {
+                retriedNonF16 = true;
+                cachedF16Probe = {
+                  supported: false,
+                  reason: "inference-pipeline-error",
+                  error: summarizeAttemptError(err)
+                };
+                try {
+                  await currentModel?.dispose?.();
+                } catch {
+                  // Ignore disposal errors before non-f16 fallback.
+                }
+                safeStatus("Retrying without f16…");
+                try {
+                  const fallback = await loadQwenBackend(tok, ["q4"]);
+                  currentModel = fallback.model;
+                  usedDtype = fallback.usedDtype;
+                  recordReady(usedDtype);
+                  return await runQwen(system, user, n, runSignal);
+                } catch (retryErr) {
+                  attempts.push({ device: "webgpu", dtype: "q4", error: summarizeAttemptError(retryErr) });
+                  if (retryErr?.name !== "AbortError") {
+                    await captureWebGpuFailure("inference", retryErr, { attempts });
+                  }
+                  throw retryErr;
+                }
+              }
+              await captureWebGpuFailure("inference", err, { attempts });
+              throw err;
             }
           }
         };
       }
 
-      const stats = tracker.getStats();
-      recordDownloadedModel({
-        id: M.id,
-        key,
-        label: M.label,
-        kind: "webgpu",
-        dtype: usedDtype,
-        ...stats
-      });
-
+      recordReady(usedDtype);
       activeGen = entry;
       genLoadPromises.delete(key);
       return entry.fn;
@@ -636,10 +763,32 @@ export async function routeModel(text, signal, onStatus) {
   try {
     decided = await raceWithAbort(clf.decide(sample, questions), signal);
   } catch (err) {
-    if (err?.name !== "AbortError" && isWebGpuError(err)) {
-      await captureWebGpuFailure("classifier-inference", err);
+    if (err?.name === "AbortError") throw err;
+    if (isF16Dtype(classifierDtype) && isShaderOrPipelineError(err)) {
+      const attempts = [{ device: "webgpu", dtype: classifierDtype, error: summarizeAttemptError(err) }];
+      cachedF16Probe = {
+        supported: false,
+        reason: "inference-pipeline-error",
+        error: summarizeAttemptError(err)
+      };
+      if (!signal?.aborted) onStatus?.("Retrying router without f16…");
+      try {
+        const retryClf = await loadClassifier(onStatus, signal, { forceNonF16: true, bypassF16Cache: true });
+        decided = await raceWithAbort(retryClf.decide(sample, questions), signal);
+      } catch (retryErr) {
+        if (retryErr?.name !== "AbortError") {
+          const retryDtype = classifierDtype && classifierDtype !== "fp16" ? classifierDtype : "fp32";
+          attempts.push({ device: "webgpu", dtype: retryDtype, error: summarizeAttemptError(retryErr) });
+          await captureWebGpuFailure("classifier-inference", retryErr, { attempts });
+        }
+        throw retryErr;
+      }
+    } else {
+      if (isWebGpuError(err)) {
+        await captureWebGpuFailure("classifier-inference", err);
+      }
+      throw err;
     }
-    throw err;
   }
   const [langRes, trickyRes, taskRes] = decided;
   checkAborted(signal);

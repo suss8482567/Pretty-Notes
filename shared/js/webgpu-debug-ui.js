@@ -27,9 +27,17 @@ function buildProbeRows(probe) {
       const info = probe.defaultAdapter.info || {};
       const desc = [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(" / ");
       rows.push(["Default adapter", desc || `Available${info.isFallbackAdapter ? " (fallback)" : ""}`]);
+      const f16 = probe.defaultAdapter.features;
+      const f16Text = f16?.shaderF16
+        ? (f16.shaderF16Usable === false
+            ? `Advertised, blocked${f16.shaderF16Error ? ` (${f16.shaderF16Error})` : ""}`
+            : f16.shaderF16Usable === true
+              ? "Supported (verified)"
+              : "Supported")
+        : "Not supported";
       rows.push([
         "shader-f16",
-        `${probe.defaultAdapter.features?.shaderF16 ? "Supported" : "Not supported"} (${probe.defaultAdapter.features?.featureCount ?? 0} features)`
+        `${f16Text} (${f16?.featureCount ?? 0} features)`
       ]);
       if (probe.defaultAdapter.limits) {
         rows.push([
