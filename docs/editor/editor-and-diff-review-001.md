@@ -1,4 +1,4 @@
-Last updated: 2026-12-20
+Last updated: 2026-12-24
 
 # Editor, preview, and diff review
 
@@ -40,7 +40,7 @@ Other module-level variables hold review and AI state: `runs`, `prev`, `final`, 
 - `duplicateNoteById(noteId)` copies title and body, unshifts the copy, makes it active, saves, and sends a toast.
 - `deleteNoteById(noteId)` saves a deep copy in `lastDeleted`. A single remaining note is cleared instead of removed. Otherwise the note is removed and the next note becomes active. The toast has **Undo Delete**, which restores the note at its old index.
 - `exportNoteById(noteId)` calls `buildExportMarkdown`, builds a safe filename from the title, downloads `<title>.md`, and sends a toast.
-- `applyTestTextPreset(presetId)` inserts or appends a sample preset. `#testTextNewNote` (`pn_test_text_new_note`) controls whether it uses a new note.
+- `applyTestTextPreset(preset, { openInNew })` loads a sample preset from `pretty-notes/samples/presets.json`. `#testTextNewNote` (`pn_test_text_new_note`) controls whether it opens in a new note.
 - `setupMobileMoreMenu()` wires the mobile `⋯` menu to new note, sample notes, duplicate, export, hold-to-delete, workspace apps, and settings.
 - `setupMobileDrawerGestures()` wires drawer gestures, bottom-sheet swipe dismiss, `aiPanel` swipe dismiss, pull-to-create in the notes list, long-press note actions, swipe-reveal rows, and topbar note swipe. Details are below.
 
@@ -340,7 +340,7 @@ Each has `id`, `name`, `desc`, and `body`. The separate subject layout configs l
 
 ### Sample notes
 
-`TEST_TEXT_PRESETS` in `pretty-notes/js/test-texts.js` has four presets with raw text and formatted Markdown examples. `getTestTextPreset(id)` looks up a preset. `sanitizeSvg(DOMPurify, svg)` sanitizes embedded sample SVG content. The test text menu is `#testTextMenu`; mobile access is through the `⋯` menu.
+Sample note presets live in `pretty-notes/samples/presets.json` (`id`, `name`, `desc`, optional `icon`, and `body`). `pretty-notes/js/test-texts.js` imports the JSON array as `TEST_TEXT_PRESETS`, exposes `getTestTextPreset(id)`, and provides the pure `buildSamplePreviewLines(body, maxLines)` helper for safe card previews. `pretty-notes/js/sample-notes-dialog.js` wires the native `<dialog id="testTextDlg" closedby="any">` modal (`pretty-notes/styles/sample-notes.css`): spacious multi-column grid on desktop and full-screen 2-column (flexing to 1 on narrow phones) gallery on mobile, each card showing a CSS `mask-image` downward-fading preview above its icon, title, and description. Mobile access is through the `⋯` menu. `pretty-notes/tests/test-texts-blocks.test.ts` validates the JSON schema and unique IDs rather than hardcoding specific preset names.
 
 ## Mobile gestures
 

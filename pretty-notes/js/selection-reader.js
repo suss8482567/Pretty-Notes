@@ -4,7 +4,7 @@ import { extractRangeContext, getSelectionRect, getTextareaApproxRect } from "./
 export function isEditorSelectionTarget(el) {
   return Boolean(
     el?.closest?.("#noteDocument, #layoutGrid, #mobileEditorShell") &&
-    !el.closest("dialog, #review, #aiPanel, #notesRail, #mobileMoreMenu, #testTextMenu, #slashMenu, .aidock, #toolbar, #selectionToolbox")
+    !el.closest("dialog, #review, #aiPanel, #notesRail, #mobileMoreMenu, #slashMenu, .aidock, #toolbar, #selectionToolbox")
   );
 }
 

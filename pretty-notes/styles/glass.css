@@ -126,8 +126,7 @@ main,
 }
 
 .save-tpl-row,
-.tpl-item,
-.tt-head {
+.tpl-item {
   border-bottom-color: var(--glass-border);
 }
 
@@ -146,7 +145,6 @@ main,
 }
 
 /* Dropdowns and popover menus */
-#testTextMenu,
 #mobileMoreMenu,
 .slash-menu,
 #mobileTaskPopover,
@@ -168,7 +166,6 @@ main,
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .tt-item:hover,
   .slash-item:hover {
     background: var(--glass-hover);
   }

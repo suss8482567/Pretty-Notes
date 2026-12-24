@@ -189,7 +189,7 @@ Only one bar is visible at a time (`#mobilePrimaryBar`, `#mobileListsBar`, `#mob
 - **Mobile sheets and rows**: `.sheet-grab-handle`, `.aiw-sheet-head`, `.aiw-sheet-body`, `.mob-sheet-row`, `.mob-sheet-text`, `.hold-confirm-btn` fill and content.
 - **Mobile task controls**: `.mobile-bottom-dock`, `.mob-primary-bar`, `.mob-subbar`, `.mob-action-bar`, `.mob-subbar-scroll`, `.mob-dock-btn`, `.mob-fmt-btn`, `.mob-bar-close`.
 - **Empty state**: `.empty-preview`, `.empty-quickbar`.
-- **Sample menu and more menu**: `#testTextMenu`, `#mobileMoreMenu`, `.more-menu-item`, `.more-menu-sep`, `.tt-head`, `.tt-toggle`.
+- **Sample notes dialog and more menu**: `#testTextDlg`, `.sn-head`, `.sn-grid`, `.sn-card`, `.sn-preview`, `.sn-meta`, `#mobileMoreMenu`, `.more-menu-item`, `.more-menu-sep`.
 
 ### Icon usage
 
@@ -212,7 +212,7 @@ Only one bar is visible at a time (`#mobilePrimaryBar`, `#mobileListsBar`, `#mob
 - **Note actions** (`#noteActionsDlg`): Open note, Duplicate, Export Markdown, Hold to delete. Opened by long-press on a note or from the row actions.
 - **Insert** (`#slashSheetDlg`): search field and grouped slash command list.
 - **More menu** (`#mobileMoreMenu`): popover menu with new note, sample notes, duplicate, export, hold-to-delete, workspace apps, and settings.
-- **Sample notes** (`#testTextMenu`): popover list with an "Open in new note" checkbox.
+- **Sample notes** (`#testTextDlg`): spacious centered modal on desktop and full-screen 2-column (1-column below `390px`) gallery on mobile (`pretty-notes/styles/sample-notes.css`), showing downward-fading note previews over unboxed icon, title, and description metadata with an "Open in new note" checkbox.
 - **Active AI task** (`#mobileTaskPopover`): popover showing note title, model, stage, progress, and Cancel.
 
 Dialogs use native `<dialog>` with `showModal()` and `close()`. Clicking the backdrop or pressing Escape closes them (`closedby="any"` plus the fallback). Mobile sheets support swipe-down dismiss; see `docs/ui/motion-and-transitions-001.md`.

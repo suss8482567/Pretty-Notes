@@ -309,75 +309,9 @@ del {
   margin-left: 8px;
 }
 
-/* Native Test Text / Sample Notes Popover Menu */
-#openTestText {
-  anchor-name: --test-text-trigger;
-}
-
-#testTextMenu {
-  margin: 0;
-  padding: 8px;
-  width: min(360px, calc(100vw - 24px));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow-popover);
-  transform-origin: top right;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 180ms;
-  transition-timing-function: var(--ease-out);
-  transition-behavior: allow-discrete;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  #testTextMenu {
-    transform: scale(0.96);
-  }
-}
-
-#testTextMenu:popover-open {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  opacity: 1;
-
-  @starting-style {
-    opacity: 0;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    transform: scale(1);
-
-    @starting-style {
-      transform: scale(0.96);
-    }
-  }
-}
-
-:root[data-motion="reduced"] #testTextMenu,
 :root[data-motion="reduced"] #mobileMoreMenu {
   transition-duration: 0.01ms;
   transform: none;
-}
-
-@supports (position-area: block-end) {
-  #testTextMenu {
-    position-anchor: --test-text-trigger;
-    inset: auto;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block, flip-inline;
-    margin-top: 8px;
-  }
-}
-
-@supports not (position-area: block-end) {
-  #testTextMenu {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-  }
 }
 
 #mobileMoreBtn {
@@ -469,69 +403,6 @@ del {
   height: 1px;
   background: var(--line);
   margin: 4px 8px;
-}
-
-.tt-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 4px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-
-.tt-toggle {
-  font-size: 12px;
-  color: var(--dim);
-}
-
-#testTextList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tt-item {
-  width: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 8px 12px;
-  text-align: left;
-  background: transparent;
-  color: var(--ink);
-  border: 0;
-  border-radius: var(--radius-sm);
-  font-weight: 500;
-  white-space: normal;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .tt-item:hover {
-    background: var(--panel2);
-    filter: none;
-  }
-}
-
-.tt-item-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tt-item-title .btn-icon {
-  color: var(--dim);
-}
-
-.tt-item-desc {
-  font-size: 12px;
-  color: var(--dim);
-  line-height: 1.35;
 }
 
 /* Interactive Visual Table Editor (flattened — single surface, hairline cells) */
@@ -1770,19 +1641,6 @@ dialog[open]::backdrop {
   .aiw-sheet-head,
   .dlg-head {
     touch-action: none;
-  }
-
-  #testTextMenu {
-    position: fixed;
-    position-anchor: none;
-    position-area: auto;
-    inset: calc(56px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) auto max(12px, env(safe-area-inset-left, 0px));
-    width: auto;
-    margin: 0;
-  }
-
-  .tt-item {
-    min-height: 48px;
   }
 
   .tbl-editor-grid th,

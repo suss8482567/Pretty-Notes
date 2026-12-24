@@ -6,7 +6,11 @@ import {
   splitFallbackBlocks,
   toggleTaskCheckboxInMarkdown
 } from "../js/markdown-blocks.js";
-import { getTestTextPreset, TEST_TEXT_PRESETS } from "../js/test-texts.js";
+import {
+  buildSamplePreviewLines,
+  getTestTextPreset,
+  TEST_TEXT_PRESETS
+} from "../js/test-texts.js";
 
 test("buildBlocksFromTokens preserves lossless Markdown round-trip including spaces", () => {
   const tokens = [
@@ -50,44 +54,44 @@ test("splitFallbackBlocks returns non-empty segments matching input", () => {
   assert.equal(parts.map((p: { raw: string }) => p.raw).join(""), md);
 });
 
-test("TEST_TEXT_PRESETS cover all four requested modes accurately", () => {
-  assert.deepEqual(
-    TEST_TEXT_PRESETS.map(p => p.id),
-    ["unformatted-text", "unformatted-all", "formatted-text", "formatted-all"]
+test("TEST_TEXT_PRESETS entries match the JSON preset schema with unique IDs", () => {
+  assert.ok(Array.isArray(TEST_TEXT_PRESETS), "presets must be an array");
+  assert.ok(TEST_TEXT_PRESETS.length > 0, "presets must not be empty");
+
+  const seenIds = new Set<string>();
+  for (const preset of TEST_TEXT_PRESETS) {
+    assert.equal(typeof preset.id, "string");
+    assert.match(preset.id, /^[a-z0-9][a-z0-9-]*$/, `invalid preset id "${preset.id}"`);
+    assert.equal(seenIds.has(preset.id), false, `duplicate preset id "${preset.id}"`);
+    seenIds.add(preset.id);
+
+    assert.equal(typeof preset.name, "string");
+    assert.ok(preset.name.trim().length > 0, `preset "${preset.id}" needs a name`);
+    assert.equal(typeof preset.desc, "string");
+    assert.ok(preset.desc.trim().length > 0, `preset "${preset.id}" needs a desc`);
+    assert.equal(typeof preset.body, "string");
+    assert.ok(preset.body.trim().length > 0, `preset "${preset.id}" needs a body`);
+    if (preset.icon !== undefined) {
+      assert.equal(typeof preset.icon, "string");
+    }
+
+    assert.equal(getTestTextPreset(preset.id), preset);
+  }
+
+  assert.equal(getTestTextPreset("does-not-exist"), null);
+});
+
+test("buildSamplePreviewLines extracts readable preview lines cleanly", () => {
+  const lines = buildSamplePreviewLines(
+    "# Title\n\n> A **quote**\n\n- [x] Done task\n- [ ] Open task\n\n```mermaid\nmindmap\n  root((A))\n```\n",
+    8
   );
-
-  const unfText = getTestTextPreset("unformatted-text");
-  assert.ok(unfText);
-  assert.equal(/^#{1,6}\s|^[-*+]\s|^\|.*\|$/m.test(unfText.body), false);
-
-  const unfAll = getTestTextPreset("unformatted-all");
-  assert.ok(unfAll);
-  assert.equal(/^#{1,6}\s|^[-*+]\s|^\|.*\|$/m.test(unfAll.body), false);
-
-  const fmtText = getTestTextPreset("formatted-text");
-  assert.ok(fmtText);
-  assert.match(fmtText.body, /^#\s/m);
-  assert.match(fmtText.body, /^>\s/m);
-  assert.equal(/^[-*+]\s|^\d+\.\s|^\|.*\|$|^```/m.test(fmtText.body), false);
-
-  const fmtAll = getTestTextPreset("formatted-all");
-  assert.ok(fmtAll);
-  assert.match(fmtAll.body, /^#\s/m);
-  assert.match(fmtAll.body, /^- \[[ x]\] /m);
-  assert.match(fmtAll.body, /^\| .+ \|$/m);
-  assert.match(fmtAll.body, /```mermaid/);
-
-  // Unformatted and formatted presets must represent the same underlying information.
-  for (const term of ["onboarding friction", "sixty-five", "english", "french", "spanish", "tabular"]) {
-    assert.ok(
-      unfText.body.toLowerCase().includes(term.replace("-", " ")) || unfText.body.toLowerCase().includes(term),
-      `unformatted-text missing "${term}"`
-    );
-    assert.ok(fmtText.body.toLowerCase().includes(term), `formatted-text missing "${term}"`);
-  }
-
-  for (const term of ["maya", "liam", "sora", "420ms", "85mb", "qwen3", "llama", "610ms", "sanitizeSvg", "45"]) {
-    assert.ok(unfAll.body.toLowerCase().includes(term.toLowerCase()), `unformatted-all missing "${term}"`);
-    assert.ok(fmtAll.body.toLowerCase().includes(term.toLowerCase()), `formatted-all missing "${term}"`);
-  }
+  assert.equal(lines[0].kind, "h1");
+  assert.equal(lines[0].text, "Title");
+  assert.equal(lines[1].kind, "quote");
+  assert.equal(lines[1].text, "A quote");
+  assert.equal(lines[2].kind, "task-done");
+  assert.equal(lines[3].kind, "task");
+  assert.equal(lines[4].kind, "diagram");
+  assert.ok(lines.length <= 8);
 });

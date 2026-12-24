@@ -25,7 +25,7 @@ import {
   loadSelectedBackend,
   saveJSON
 } from "./storage.js";
-import { getTestTextPreset, TEST_TEXT_PRESETS } from "./test-texts.js";
+import { setupSampleNotesDialog } from "./sample-notes-dialog.js";
 import { watchDocumentAppearance } from "./theme.js";
 import {
   animateNoteSwitch,
@@ -255,11 +255,7 @@ const liveEditor = createLiveEditor({
   onOpenTemplates: () => dialogs.openTemplates(),
   onRunAiAction: action => runAction(action),
   onOpenTestText: () => {
-    try {
-      $("testTextMenu").showPopover?.();
-    } catch {
-      $("openTestText")?.click();
-    }
+    sampleNotesDialog.open();
   },
   onEditingStateChange: ({ active }) => {
     studioColEl?.classList.toggle("is-editing-any", Boolean(active));
@@ -528,11 +524,9 @@ function loadActiveNoteIntoUI({ focusEmpty = false, animateSwitch = false } = {}
   $("undo").hidden = true;
 }
 
-function applyTestTextPreset(presetId) {
-  const preset = getTestTextPreset(presetId);
+function applyTestTextPreset(preset, { openInNew = false } = {}) {
   if (!preset) return;
   commitActiveEditor();
-  const openInNew = $("testTextNewNote").checked;
   const cur = getActiveNote();
   const previousBody = cur.body || "";
   const previousTitle = cur.title || "";
@@ -552,12 +546,6 @@ function applyTestTextPreset(presetId) {
     loadActiveNoteIntoUI();
   }
 
-  try {
-    $("testTextMenu").hidePopover?.();
-  } catch {
-    // Ignore popover fallback errors.
-  }
-
   notifications.notify({
     level: "success",
     title: `Loaded: ${preset.name}`,
@@ -573,55 +561,10 @@ function applyTestTextPreset(presetId) {
   });
 }
 
-function setupTestTextMenu() {
-  const menu = $("testTextMenu");
-  const trigger = $("openTestText");
-  const list = $("testTextList");
-  const newNoteCheck = $("testTextNewNote");
-
-  newNoteCheck.checked = Boolean(loadJSON("pn_test_text_new_note", false));
-  newNoteCheck.onchange = () => saveJSON("pn_test_text_new_note", newNoteCheck.checked);
-
-  const iconByPreset = {
-    "unformatted-text": "text",
-    "unformatted-all": "flask",
-    "formatted-text": "edit",
-    "formatted-all": "layout"
-  };
-
-  list.innerHTML = TEST_TEXT_PRESETS.map(p => `
-    <button type="button" class="tt-item" role="menuitem" data-preset="${esc(p.id)}">
-      <span class="tt-item-title">
-        <span class="btn-icon">${getIconSvg(iconByPreset[p.id] || "flask")}</span>
-        <span>${esc(p.name)}</span>
-      </span>
-      <span class="tt-item-desc">${esc(p.desc)}</span>
-    </button>
-  `).join("");
-
-  list.querySelectorAll(".tt-item").forEach(btn => {
-    btn.onclick = () => applyTestTextPreset(btn.dataset.preset);
-  });
-
-  menu.addEventListener("toggle", ({ newState }) => {
-    const open = newState === "open";
-    trigger?.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open && !CSS.supports("position-area", "block-end")) {
-      const t = trigger?.getBoundingClientRect();
-      if (!t || t.width === 0) {
-        menu.style.top = "56px";
-        menu.style.right = "12px";
-        menu.style.left = "auto";
-        return;
-      }
-      const m = menu.getBoundingClientRect();
-      const below = t.bottom + 6 + m.height <= innerHeight;
-      menu.style.top = `${below ? t.bottom + 6 : Math.max(8, t.top - m.height - 6)}px`;
-      menu.style.left = `${Math.max(8, Math.min(t.right - m.width, innerWidth - m.width - 8))}px`;
-      menu.style.right = "auto";
-    }
-  });
-}
+const sampleNotesDialog = setupSampleNotesDialog({
+  $,
+  onApplyPreset: applyTestTextPreset
+});
 
 function setupMobileMoreMenu() {
   const menu = $("mobileMoreMenu");
@@ -655,11 +598,7 @@ function setupMobileMoreMenu() {
           createAndOpenNote();
           break;
         case "test-text":
-          try {
-            $("testTextMenu").showPopover?.();
-          } catch {
-            $("openTestText")?.click();
-          }
+          sampleNotesDialog.open();
           break;
         case "duplicate":
           $("duplicateNote")?.click();
@@ -1841,7 +1780,6 @@ function setupMobileGestures() {
 /* ---------- Init ---------- */
 hydrateIcons();
 setupToolbarRovingFocus();
-setupTestTextMenu();
 setupMobileTaskPopover();
 setupMobileMoreMenu();
 setupMobileGestures();

@@ -37,13 +37,13 @@ dialog {
 
 /* Safari lacks prefers-reduced-transparency. Use contrast preference and the in-app solid option too. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :is(dialog, .toast-popover, .hub-topbar, .env-strip, .app-card, .panel-surface, .settings-nav-link.is-active, #notesRail, .topbar, #toolbar, .layout-bar, .aidock, #aiPanel, #testTextMenu, #mobileMoreMenu, .slash-menu, #mobileTaskPopover, .layout-move-menu, .mob-top-btn.mob-fab, .mob-action-island, .mob-dock-capsule, .mob-primary-bar, .mob-subbar, .mob-action-bar) {
+  :is(dialog, .toast-popover, .hub-topbar, .env-strip, .app-card, .panel-surface, .settings-nav-link.is-active, #notesRail, .topbar, #toolbar, .layout-bar, .aidock, #aiPanel, #mobileMoreMenu, .slash-menu, #mobileTaskPopover, .layout-move-menu, .mob-top-btn.mob-fab, .mob-action-island, .mob-dock-capsule, .mob-primary-bar, .mob-subbar, .mob-action-bar) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 }
 
-:root[data-transparency="solid"] :is(dialog, .toast-popover, .hub-topbar, .env-strip, .app-card, .panel-surface, .settings-nav-link.is-active, #notesRail, .topbar, #toolbar, .layout-bar, .aidock, #aiPanel, #testTextMenu, #mobileMoreMenu, .slash-menu, #mobileTaskPopover, .layout-move-menu, .mob-top-btn.mob-fab, .mob-action-island, .mob-dock-capsule, .mob-primary-bar, .mob-subbar, .mob-action-bar) {
+:root[data-transparency="solid"] :is(dialog, .toast-popover, .hub-topbar, .env-strip, .app-card, .panel-surface, .settings-nav-link.is-active, #notesRail, .topbar, #toolbar, .layout-bar, .aidock, #aiPanel, #mobileMoreMenu, .slash-menu, #mobileTaskPopover, .layout-move-menu, .mob-top-btn.mob-fab, .mob-action-island, .mob-dock-capsule, .mob-primary-bar, .mob-subbar, .mob-action-bar) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }

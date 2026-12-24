@@ -51,6 +51,7 @@ try {
 <link rel="stylesheet" href="./styles/mobile-islands.css">
 <link rel="stylesheet" href="./styles/mobile-island-motion.css">
 <link rel="stylesheet" href="./styles/mobile-sheet-idle.css">
+<link rel="stylesheet" href="./styles/sample-notes.css">
 </head>
 <body>
 <div class="app-shell">
@@ -114,7 +115,7 @@ try {
         </div>
 
         <div class="action-cluster">
-          <button type="button" id="openTestText" class="ghost sm" popovertarget="testTextMenu" aria-haspopup="menu" aria-expanded="false" title="Insert formatted or unformatted sample notes" aria-label="Sample notes">
+          <button type="button" id="openTestText" class="ghost sm" aria-haspopup="dialog" aria-controls="testTextDlg" aria-expanded="false" title="Browse and load sample notes" aria-label="Sample notes">
             <span class="btn-icon" data-icon="flask" aria-hidden="true"></span><span class="hide-xs">Samples</span>
           </button>
           <button type="button" id="openTemplates" class="ghost sm" title="Browse &amp; run templates" aria-label="Templates">
@@ -468,16 +469,26 @@ try {
   </a>
 </div>
 
-<div id="testTextMenu" popover="auto" aria-labelledby="testTextHeading">
-  <div class="tt-head">
-    <strong id="testTextHeading">Sample notes</strong>
-    <label class="check-label tt-toggle">
-      <input type="checkbox" id="testTextNewNote">
-      <span>Open in new note</span>
-    </label>
+<dialog id="testTextDlg" closedby="any" aria-labelledby="testTextHeading">
+  <div class="sn-head">
+    <div class="sn-head-title">
+      <h2 id="testTextHeading" tabindex="-1">Sample notes</h2>
+      <span id="testTextCount" class="sn-count tabular"></span>
+    </div>
+    <div class="sn-head-actions">
+      <label class="sn-toggle" for="testTextNewNote">
+        <input type="checkbox" id="testTextNewNote">
+        <span>Open in new note</span>
+      </label>
+      <button type="button" id="closeTestText" class="ghost sm icon-btn" aria-label="Close sample notes" title="Close">
+        <span class="btn-icon" data-icon="x" aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
-  <div id="testTextList" role="menu" aria-label="Sample note presets"></div>
-</div>
+  <div class="sn-body">
+    <div id="testTextGrid" class="sn-grid" aria-label="Sample note presets"></div>
+  </div>
+</dialog>
 
 <dialog id="templatesDlg" data-island-sheet="true" closedby="any" aria-labelledby="templatesHeading">
   <div class="sheet-grab-handle mobile-only" aria-hidden="true"></div>
