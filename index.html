@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Pretty notes — Workspace &amp; Global Settings</title>
+<meta name="description" content="Clean Markdown notes with in-browser WebGPU AI formatting, diff review, Mermaid diagrams, templates, and external provider support.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f4ef">
+<script>
+try {
+  var raw = localStorage.getItem("pn_appearance");
+  var a = raw ? JSON.parse(raw) : {};
+  var scheme = a.colorScheme === "light" || a.colorScheme === "dark" ? a.colorScheme : "light dark";
+  var palette = a.palette === "slate" || a.palette === "contrast" ? a.palette : "paper";
+  document.querySelector('meta[name="color-scheme"]').content = scheme;
+  var r = document.documentElement;
+  r.dataset.palette = palette;
+  if (a.editorFont) r.dataset.editorFont = a.editorFont;
+  if (a.previewFont) r.dataset.previewFont = a.previewFont;
+  if (a.measure) r.dataset.measure = a.measure;
+  if (a.density) r.dataset.density = a.density;
+  if (a.motion) r.dataset.motion = a.motion;
+  r.dataset.transparency = a.transparency === "solid" ? "solid" : "system";
+  if (a.fontSize) r.style.setProperty("--editor-size", Number(a.fontSize) + "px");
+  var isDark = scheme === "dark" || (scheme === "light dark" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var bgMap = {
+    paper: { light: "#f6f4ef", dark: "#141413" },
+    slate: { light: "#f3f5f8", dark: "#0d1219" },
+    contrast: { light: "#ffffff", dark: "#090b0f" }
+  };
+  document.querySelector('meta[name="theme-color"]').content = (bgMap[palette] || bgMap.paper)[isDark ? "dark" : "light"];
+} catch (e) {}
+</script>
+<meta property="og:title" content="Pretty notes">
+<meta property="og:description" content="Clean Markdown notes with in-browser WebGPU AI formatting, diff review, Mermaid diagrams, templates, and external provider support.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="./shared/styles/tokens.css">
+<link rel="stylesheet" href="./shared/styles/components.css">
+<link rel="stylesheet" href="./root/launcher.css">
+<link rel="stylesheet" href="./shared/styles/glass.css">
+<link rel="stylesheet" href="./root/glass.css">
+</head>
+<body>
+<header class="hub-topbar">
+  <div class="hub-brand">
+    <span class="hub-brand-mark" data-icon="home" aria-hidden="true"></span>
+    <span class="hub-brand-name">Workspace</span>
+  </div>
+
+  <div class="seg hub-tabs" role="tablist" aria-label="Workspace views">
+    <button type="button" id="tabApps" role="tab" aria-selected="true" aria-controls="panelApps" data-view-tab="apps">
+      <span class="btn-icon" data-icon="grid" aria-hidden="true"></span>
+      <span>Apps</span>
+    </button>
+    <button type="button" id="tabSettings" role="tab" aria-selected="false" aria-controls="panelSettings" data-view-tab="settings" tabindex="-1">
+      <span class="btn-icon" data-icon="settings" aria-hidden="true"></span>
+      <span>Global Settings</span>
+    </button>
+  </div>
+
+  <div class="hub-actions">
+    <a class="btn-link sm" href="./pretty-notes/" aria-label="Open Pretty notes">
+      <span class="hub-action-full">Open Pretty notes</span>
+      <span class="hub-action-compact" aria-hidden="true">Notes</span>
+      <span class="btn-icon" data-icon="arrowRight" aria-hidden="true"></span>
+    </a>
+  </div>
+</header>
+
+<main class="hub-main">
+  <section id="panelApps" class="hub-view" role="tabpanel" aria-labelledby="tabApps">
+    <div class="hub-head">
+      <div>
+        <h1>Apps</h1>
+        <p class="hub-subtitle">Launch an app below or configure shared AI models, appearance, notifications, and browser storage once for all apps.</p>
+      </div>
+    </div>
+
+    <div id="globalEnvStrip" class="env-strip" aria-label="Active global configuration"></div>
+
+    <div id="appsGrid" class="apps-grid"></div>
+  </section>
+
+  <section id="panelSettings" class="hub-view" role="tabpanel" aria-labelledby="tabSettings" hidden>
+    <div class="hub-head">
+      <div>
+        <h1>Global Settings</h1>
+        <p class="hub-subtitle">Changes save immediately to browser storage and sync across every app in this workspace.</p>
+      </div>
+    </div>
+
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <a href="#sec-backend" class="settings-nav-link" data-sec-link="sec-backend">
+          <span class="btn-icon" data-icon="mindmap" aria-hidden="true"></span>
+          <span>Default AI Backend</span>
+        </a>
+        <a href="#sec-ai" class="settings-nav-link" data-sec-link="sec-ai">
+          <span class="btn-icon" data-icon="cpu" aria-hidden="true"></span>
+          <span>Providers</span>
+        </a>
+        <a href="#sec-appearance" class="settings-nav-link" data-sec-link="sec-appearance">
+          <span class="btn-icon" data-icon="sliders" aria-hidden="true"></span>
+          <span>Appearance</span>
+        </a>
+        <a href="#sec-notifications" class="settings-nav-link" data-sec-link="sec-notifications">
+          <span class="btn-icon" data-icon="bell" aria-hidden="true"></span>
+          <span>Notifications</span>
+        </a>
+        <a href="#sec-storage" class="settings-nav-link" data-sec-link="sec-storage">
+          <span class="btn-icon" data-icon="download" aria-hidden="true"></span>
+          <span>Storage &amp; Models</span>
+        </a>
+      </nav>
+
+      <div class="settings-sections">
+        <section id="sec-backend" class="settings-section" tabindex="-1">
+          <div class="sec-head">
+            <div>
+              <h2>Default AI Backend &amp; Laya Router</h2>
+              <p class="muted m0">Pick the default model used across apps and customize the Laya decision router that powers Auto routing and classification.</p>
+            </div>
+            <button type="button" id="resetLayaBtn" class="ghost sm">
+              <span class="btn-icon" data-icon="refresh" aria-hidden="true"></span>
+              <span>Reset Laya</span>
+            </button>
+          </div>
+
+          <div class="panel-surface grid">
+            <div class="row row-between">
+              <label for="globalBackendSelect" class="field-label">Default AI Backend</label>
+              <select id="globalBackendSelect" aria-label="Default AI Backend"></select>
+            </div>
+            <div id="globalLayaBody" class="laya-section grid"></div>
+          </div>
+        </section>
+
+        <section id="sec-ai" class="settings-section" tabindex="-1">
+          <div class="sec-head">
+            <div>
+              <h2>External &amp; Local Providers</h2>
+              <p class="muted m0">Connect Groq, OpenRouter, local Ollama, or llama.cpp OpenAI-compatible endpoints.</p>
+            </div>
+          </div>
+
+          <div class="panel-surface grid">
+            <p class="muted m0">Keys and URLs stay in your browser's <code>localStorage</code>. Groq and OpenRouter work directly from the browser. For Ollama, expand the setup guide below to configure <code>OLLAMA_ORIGINS</code>; for <code>llama-server</code>, ensure CORS is allowed.</p>
+            <div id="globalProviderCards" class="grid"></div>
+          </div>
+        </section>
+
+        <section id="sec-appearance" class="settings-section" tabindex="-1">
+          <div class="sec-head">
+            <div>
+              <h2>Appearance &amp; Typography</h2>
+              <p class="muted m0">Color scheme, surface palette, typography, reading measure, density, motion, and transparency preferences.</p>
+            </div>
+            <button type="button" id="resetAppearanceBtn" class="ghost sm">
+              <span class="btn-icon" data-icon="refresh" aria-hidden="true"></span>
+              <span>Reset Defaults</span>
+            </button>
+          </div>
+
+          <div id="globalAppearanceBody" class="panel-surface grid"></div>
+        </section>
+
+        <section id="sec-notifications" class="settings-section" tabindex="-1">
+          <div class="sec-head">
+            <div>
+              <h2>Notifications &amp; Activity</h2>
+              <p class="muted m0">Configure shared toast popups, sound feedback, and review recent activity across workspace apps.</p>
+            </div>
+          </div>
+
+          <div id="globalNotificationsBody" class="panel-surface grid"></div>
+        </section>
+
+        <section id="sec-storage" class="settings-section" tabindex="-1">
+          <div class="sec-head">
+            <div>
+              <h2>Storage &amp; Downloaded Models</h2>
+              <p class="muted m0">Track in-browser AI model downloads and inspect or manage every <code>localStorage</code> key across all apps.</p>
+            </div>
+          </div>
+
+          <div id="globalStorageBody" class="panel-surface grid"></div>
+        </section>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toastRegion" popover="manual" role="region" aria-label="Notifications" data-position="bottom-right"></div>
+<p class="sr-only" id="ariaAnnouncer" aria-live="polite" aria-atomic="true"></p>
+
+<script type="module" src="./root/launcher.js"></script>
+</body>
+</html>

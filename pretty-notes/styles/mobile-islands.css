@@ -1,0 +1,283 @@
+/* Mobile glass islands: FABs, floating action island, bottom tool island, notes screen */
+@media (max-width: 820px) {
+  /* Floating top chrome: content scrolls under the glass controls */
+  .studio-col {
+    position: relative;
+  }
+
+  .topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    padding: 10px 12px;
+    min-height: 66px;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .mobile-xiaomi-topbar,
+  .mob-top-right {
+    align-items: center;
+    pointer-events: none;
+  }
+
+  .mobile-xiaomi-topbar button,
+  .mob-action-island {
+    pointer-events: auto;
+  }
+
+  .mobile-editor-shell {
+    padding-top: 72px;
+    padding-bottom: 96px;
+  }
+
+  #review {
+    padding-top: 72px;
+    padding-bottom: 96px;
+  }
+
+  #notesRail {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  /* Top-left back FAB */
+  .mob-top-btn.mob-fab {
+    width: 46px;
+    height: 46px;
+    min-inline-size: 46px;
+    min-block-size: 46px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border) !important;
+    background: var(--glass-bg) !important;
+    color: var(--ink);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+
+  .mob-top-btn.mob-fab .btn-icon svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  /* Top-right action island: clean frosted glass pill floating over the note */
+  .mob-action-island {
+    min-height: 46px;
+    padding: 0 3px;
+    gap: 0;
+    color: var(--ink);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+
+  .mob-action-island .mob-top-btn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0 8px;
+    border-radius: 999px;
+    color: inherit;
+  }
+
+  .mob-action-island .mob-top-btn:disabled {
+    opacity: 0.4;
+  }
+
+  .mob-action-island .mob-top-btn .btn-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mob-island-task {
+    min-block-size: 40px;
+    padding: 0 10px 0 8px;
+    font-size: 13px;
+  }
+
+  .mob-action-island .mob-island-task {
+    color: inherit;
+  }
+
+  .mob-action-island .mob-task-ring {
+    border-color: color-mix(in oklab, currentColor 32%, transparent) !important;
+    border-top-color: currentColor !important;
+  }
+
+  /* Bottom tool island floats over the full-height note with no backing bar */
+  .mobile-bottom-dock {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: transparent;
+    border-top: 0;
+    padding: 0 12px 12px;
+    pointer-events: none;
+  }
+
+  .mob-primary-bar,
+  .mob-subbar,
+  .mob-action-bar {
+    pointer-events: auto;
+    min-height: 58px;
+    padding: 5px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+
+  .mob-subbar {
+    gap: 2px;
+    overflow: hidden;
+  }
+
+  .mob-primary-bar {
+    gap: 2px;
+  }
+
+  .mob-action-bar {
+    padding: 5px 12px;
+  }
+
+  .mob-dock-btn {
+    min-height: 48px;
+    border-radius: 999px;
+  }
+
+  .mob-dock-btn .btn-icon svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .mob-bar-close {
+    min-inline-size: 48px;
+    min-block-size: 48px;
+    border-radius: 999px;
+  }
+
+  .mob-bar-close .btn-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mob-lists-scroll {
+    justify-content: flex-start;
+    gap: 2px;
+  }
+
+  .mob-fmt-btn {
+    flex: 0 0 52px;
+    min-block-size: 48px;
+    min-inline-size: 48px;
+    border-radius: 999px;
+  }
+
+  .mob-fmt-btn .btn-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mob-format-scroll {
+    padding-right: 8px;
+  }
+
+  /* Slide-up sheets and AI result panel share the floating card footprint */
+  dialog {
+    width: calc(100% - max(12px, env(safe-area-inset-left, 0px)) - max(12px, env(safe-area-inset-right, 0px)));
+    max-width: calc(100% - 24px);
+    margin: auto max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    padding-bottom: 0;
+    border: 1px solid var(--mob-glass-border);
+    border-radius: 26px;
+    box-shadow: var(--mob-sheet-shadow);
+  }
+
+  dialog#templatesDlg,
+  dialog#diagramsDlg,
+  dialog#aiWritingDlg,
+  dialog#noteActionsDlg,
+  dialog#slashSheetDlg {
+    border-bottom: 1px solid var(--mob-glass-border);
+  }
+
+  #aiPanel {
+    margin: 0 12px 82px;
+    border: 1px solid var(--mob-glass-border);
+    border-radius: 26px;
+    box-shadow: var(--mob-sheet-shadow);
+  }
+
+  /* Full-screen notes library (one screen, one job) */
+  .app-shell.mobile-notes-screen .studio-col {
+    display: none;
+  }
+
+  .app-shell.mobile-notes-screen #notesRail {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    z-index: 50;
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    border-right: 0;
+    box-shadow: none;
+    transition: none;
+    background: var(--glass-page-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .app-shell.mobile-notes-screen #notesRail > .rail-head,
+  .app-shell.mobile-notes-screen #notesRail > .rail-search,
+  .app-shell.mobile-notes-screen #notesRail > .rail-list,
+  .app-shell.mobile-notes-screen #notesRail > .rail-foot {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+
+  .app-shell.mobile-notes-screen .rail-backdrop {
+    display: none !important;
+  }
+}
+
+@media (max-width: 820px) and (hover: hover) and (pointer: fine) {
+  .mob-action-island .mob-top-btn:hover:not(:disabled),
+  .mob-action-island .mob-island-task:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 9%, transparent) !important;
+    color: inherit !important;
+  }
+}
+
+@media (max-width: 820px) and (prefers-reduced-transparency: reduce) {
+  .mob-top-btn.mob-fab {
+    background: var(--panel) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .mob-action-island,
+  .mob-primary-bar,
+  .mob-subbar,
+  .mob-action-bar {
+    background: var(--panel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

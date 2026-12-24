@@ -1,0 +1,87 @@
+{
+  "id": "history",
+  "name": "History",
+  "description": "History notes with a header, timeline, key figures, causes, effects, and a summary.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "header",
+      "name": "Header",
+      "col": 1,
+      "row": 1,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic", "date", "course"],
+        "headings": ["Header", "Title", "Topic", "Date", "Course"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "timeline",
+      "name": "Timeline",
+      "col": 1,
+      "row": 2,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Timeline", "Chronology", "Key Events", "Events"]
+      }
+    },
+    {
+      "id": "key-figures",
+      "name": "Key Figures",
+      "col": 3,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Key Figures", "Key People", "Figures", "People"]
+      }
+    },
+    {
+      "id": "causes",
+      "name": "Causes",
+      "col": 1,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Causes", "Cause", "Background", "Causes and Background"]
+      }
+    },
+    {
+      "id": "effects",
+      "name": "Effects",
+      "col": 2,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Effects", "Effect", "Consequences", "Impact", "Effects and Impact"]
+      }
+    },
+    {
+      "id": "summary",
+      "name": "Summary",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Summary", "Conclusion", "Takeaways", "Legacy"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,361 @@
+/* Fluid Dynamic-Island-style motion for Pretty notes mobile top and bottom glass islands */
+@media (max-width: 820px) {
+  :root {
+    --island-spring-press: linear(
+      0, 0.242 6%, 0.562 13%, 0.822 21%, 0.986 29%,
+      1.059 38%, 1.063 47%, 1.036 58%, 1.01 70%, 0.999 84%, 1
+    );
+    --island-spring-reveal: linear(
+      0, 0.205 6%, 0.495 14%, 0.745 22%, 0.922 31%,
+      1.016 41%, 1.041 51%, 1.028 63%, 1.009 76%, 1.001 89%, 1
+    );
+  }
+
+  /* ---- Top Action Island & Back FAB ---- */
+  .mob-top-btn.mob-fab {
+    transition:
+      transform 240ms var(--ease-out),
+      box-shadow 220ms var(--ease-out),
+      border-color 220ms var(--ease-out),
+      background-color 220ms var(--ease-out);
+    will-change: transform;
+  }
+
+  @supports (transition-timing-function: linear(0, 1)) {
+    .mob-top-btn.mob-fab {
+      transition-timing-function:
+        var(--island-spring-press),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out);
+    }
+  }
+
+  .mob-top-btn.mob-fab:active {
+    transform: scale(0.9);
+    transition-duration: 95ms, 180ms, 180ms, 180ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .mob-action-island {
+    position: relative;
+    justify-content: flex-end;
+    overflow: hidden;
+    transition:
+      box-shadow 220ms var(--ease-out),
+      border-color 220ms var(--ease-out),
+      background-color 220ms var(--ease-out);
+    will-change: width, transform;
+  }
+
+  .mob-action-island .mob-top-btn,
+  .mob-action-island .mob-island-task {
+    flex-shrink: 0;
+    transition:
+      transform 230ms var(--ease-out),
+      opacity 180ms var(--ease-out),
+      background-color 140ms ease,
+      color 140ms ease;
+  }
+
+  @supports (transition-timing-function: linear(0, 1)) {
+    .mob-action-island .mob-top-btn,
+    .mob-action-island .mob-island-task {
+      transition-timing-function:
+        var(--island-spring-press),
+        var(--ease-out),
+        ease,
+        ease;
+    }
+  }
+
+  .mob-action-island .mob-top-btn:active:not(:disabled),
+  .mob-action-island .mob-island-task:active:not(:disabled) {
+    transform: scale(0.9);
+    transition-duration: 85ms, 120ms, 85ms, 85ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .mob-action-island [data-leaving="true"] {
+    position: absolute;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .mob-action-island .mob-top-btn#mobileDoneBtn {
+    color: var(--accent);
+  }
+
+  /* ---- Bottom Dock Single Morphing Glass Capsule (no nested boxes) ---- */
+  .mob-dock-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  .mob-dock-capsule {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: min(100%, 296px);
+    max-width: 100%;
+    min-height: 58px;
+    padding: 5px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    overflow: hidden;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+    touch-action: pan-x;
+    transition:
+      transform 310ms var(--ease-out),
+      opacity 220ms var(--ease-out),
+      box-shadow 220ms var(--ease-out),
+      border-color 220ms var(--ease-out),
+      background-color 220ms var(--ease-out);
+    will-change: transform, width;
+  }
+
+  @supports (transition-timing-function: linear(0, 1)) {
+    .mob-dock-capsule {
+      transition-timing-function:
+        var(--island-spring-reveal),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out),
+        var(--ease-out);
+    }
+  }
+
+  /* Sculptural per-mode widths so switching modes morphs the capsule naturally */
+  .mobile-bottom-dock[data-dock-mode="primary"] .mob-dock-capsule {
+    width: min(100%, 296px);
+  }
+
+  .mobile-bottom-dock[data-dock-mode="lists"] .mob-dock-capsule {
+    width: min(100%, 336px);
+  }
+
+  .mobile-bottom-dock[data-dock-mode="format"] .mob-dock-capsule {
+    width: 100%;
+  }
+
+  .mobile-bottom-dock[data-dock-mode="action"] .mob-dock-capsule {
+    width: 100%;
+  }
+
+  /* Flat inner bars directly inside the single outer glass capsule */
+  .mob-dock-capsule .mob-primary-bar,
+  .mob-dock-capsule .mob-subbar,
+  .mob-dock-capsule .mob-action-bar {
+    width: 100%;
+    min-height: 48px;
+    padding: 0;
+    border: 0 !important;
+    border-radius: 999px;
+    background: transparent !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    transition: none;
+  }
+
+  .mob-dock-capsule .mob-lists-scroll {
+    justify-content: space-between;
+    gap: 2px;
+    padding-inline: 2px 2px;
+  }
+
+  .mob-dock-capsule .mob-lists-scroll .mob-fmt-btn {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    min-inline-size: 44px;
+    min-block-size: 48px;
+    border-radius: 999px;
+  }
+
+  .mob-dock-capsule .mob-format-scroll {
+    gap: 4px;
+    padding-inline: 4px 12px;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 22px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 22px),
+      transparent 100%
+    );
+  }
+
+  .mob-dock-capsule .mob-format-scroll .mob-fmt-btn {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+    min-inline-size: 48px;
+    min-block-size: 48px;
+    border-radius: 999px;
+  }
+
+  .mob-dock-capsule .mob-action-bar {
+    padding-inline: 10px 4px;
+  }
+
+  /* Outgoing bar sits out-of-flow so enter & exit cross-blur without height jumps */
+  .mob-dock-capsule [data-leaving="true"] {
+    position: absolute;
+    inset: 5px;
+    width: calc(100% - 10px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .mob-dock-capsule .mob-dock-btn,
+  .mob-dock-capsule .mob-fmt-btn,
+  .mob-dock-capsule .mob-bar-close {
+    transition:
+      transform 240ms var(--ease-out),
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  @supports (transition-timing-function: linear(0, 1)) {
+    .mob-dock-capsule .mob-dock-btn,
+    .mob-dock-capsule .mob-fmt-btn,
+    .mob-dock-capsule .mob-bar-close {
+      transition-timing-function:
+        var(--island-spring-press),
+        ease,
+        ease;
+    }
+  }
+
+  .mob-dock-capsule .mob-dock-btn:active,
+  .mob-dock-capsule .mob-fmt-btn:active,
+  .mob-dock-capsule .mob-bar-close:active {
+    transform: scale(0.9);
+    transition-duration: 85ms, 100ms, 100ms;
+    transition-timing-function: var(--ease-out);
+  }
+
+  /* ---- Scroll-reactive material weight (subtle frost tightening over text) ---- */
+  .topbar[data-scrolled="true"] .mob-top-btn.mob-fab,
+  .topbar[data-scrolled="true"] .mob-action-island,
+  .mobile-bottom-dock[data-scrolled="true"] .mob-dock-capsule {
+    border-color: var(--glass-rim);
+    background: light-dark(
+      color-mix(in oklab, var(--panel) 74%, transparent),
+      color-mix(in oklab, var(--panel2) 70%, transparent)
+    ) !important;
+    box-shadow:
+      0 10px 28px -6px light-dark(rgba(26, 25, 23, 0.16), rgba(0, 0, 0, 0.56)),
+      0 2px 8px light-dark(rgba(26, 25, 23, 0.06), rgba(0, 0, 0, 0.34)),
+      inset 0 0.5px 0 var(--glass-highlight);
+  }
+
+  /* ---- Reading-mode gentle scroll tuck (always returns instantly on scroll up) ---- */
+  .mobile-bottom-dock[data-tucked="true"] .mob-dock-capsule {
+    transform: translate3d(0, 76px, 0) scale(0.91);
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 210ms, 170ms, 200ms, 200ms, 200ms;
+    transition-timing-function: var(--ease-drawer), var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out);
+  }
+
+  /* Cancel CSS @starting-style jump on dock bars since WAAPI controller drives swaps */
+  .mob-dock-capsule .mob-primary-bar,
+  .mob-dock-capsule .mob-subbar,
+  .mob-dock-capsule .mob-action-bar {
+    @starting-style {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media (max-width: 820px) and (prefers-reduced-transparency: reduce) {
+  .mob-dock-capsule,
+  .topbar[data-scrolled="true"] .mob-top-btn.mob-fab,
+  .topbar[data-scrolled="true"] .mob-action-island,
+  .mobile-bottom-dock[data-scrolled="true"] .mob-dock-capsule {
+    background: var(--panel) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 820px) and (prefers-contrast: more) {
+  .mob-dock-capsule,
+  .topbar[data-scrolled="true"] .mob-top-btn.mob-fab,
+  .topbar[data-scrolled="true"] .mob-action-island,
+  .mobile-bottom-dock[data-scrolled="true"] .mob-dock-capsule {
+    background: var(--panel) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+:root[data-transparency="solid"] .mob-dock-capsule,
+:root[data-transparency="solid"] .topbar[data-scrolled="true"] .mob-top-btn.mob-fab,
+:root[data-transparency="solid"] .topbar[data-scrolled="true"] .mob-action-island,
+:root[data-transparency="solid"] .mobile-bottom-dock[data-scrolled="true"] .mob-dock-capsule {
+  background: var(--panel) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (max-width: 820px) and (prefers-reduced-motion: reduce) {
+  .mob-top-btn.mob-fab,
+  .mob-action-island,
+  .mob-action-island .mob-top-btn,
+  .mob-action-island .mob-island-task,
+  .mob-dock-capsule,
+  .mob-dock-capsule .mob-dock-btn,
+  .mob-dock-capsule .mob-fmt-btn,
+  .mob-dock-capsule .mob-bar-close {
+    transition-property: opacity, background-color, border-color, color !important;
+    transition-duration: 120ms !important;
+    transition-timing-function: ease !important;
+    transform: none !important;
+  }
+
+  .mobile-bottom-dock[data-tucked="true"] .mob-dock-capsule {
+    transform: none !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
+
+:root[data-motion="reduced"] .mob-top-btn.mob-fab,
+:root[data-motion="reduced"] .mob-action-island,
+:root[data-motion="reduced"] .mob-action-island .mob-top-btn,
+:root[data-motion="reduced"] .mob-action-island .mob-island-task,
+:root[data-motion="reduced"] .mob-dock-capsule,
+:root[data-motion="reduced"] .mob-dock-capsule .mob-dock-btn,
+:root[data-motion="reduced"] .mob-dock-capsule .mob-fmt-btn,
+:root[data-motion="reduced"] .mob-dock-capsule .mob-bar-close {
+  transition-property: opacity, background-color, border-color, color !important;
+  transition-duration: 120ms !important;
+  transition-timing-function: ease !important;
+  transform: none !important;
+}
+
+:root[data-motion="reduced"] .mobile-bottom-dock[data-tucked="true"] .mob-dock-capsule {
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}

@@ -1,0 +1,52 @@
+# Dependencies
+node_modules/
+
+# Build outputs & caches
+build/
+dist/
+dist-ssr/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+*.local
+
+# AI Studio & browser verification artifacts
+.aistudio/
+.playwright-cli/
+playwright-report/
+test-results/
+public/assets/aistudio/
+
+# Media / screen recordings
+*.mp4
+*.MP4
+*.m4v
+*.mov
+*.MOV
+*.webm
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment variables
+.env*
+!.env.example
+
+# OS files
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Editor / IDE files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~

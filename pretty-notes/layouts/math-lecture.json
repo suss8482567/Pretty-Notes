@@ -1,0 +1,87 @@
+{
+  "id": "math-lecture",
+  "name": "Math Lecture",
+  "description": "Math lecture notes with a header, definitions, properties, worked examples, notes, and homework.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "header",
+      "name": "Header",
+      "col": 1,
+      "row": 1,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic", "date", "course"],
+        "headings": ["Header", "Title", "Topic", "Date", "Course"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "definitions",
+      "name": "Definitions",
+      "col": 1,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Definitions", "Definition", "Terms", "Key Terms"]
+      }
+    },
+    {
+      "id": "properties",
+      "name": "Properties",
+      "col": 2,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Properties", "Property", "Theorems", "Theorem", "Rules", "Formulas"]
+      }
+    },
+    {
+      "id": "examples",
+      "name": "Examples",
+      "col": 3,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Examples", "Example", "Worked Examples", "Exercises"]
+      }
+    },
+    {
+      "id": "notes",
+      "name": "Notes",
+      "col": 1,
+      "row": 3,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Notes", "Lecture Notes", "Observations", "Remarks"]
+      }
+    },
+    {
+      "id": "homework",
+      "name": "Homework",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Homework", "Assignment", "Practice", "Problems"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}

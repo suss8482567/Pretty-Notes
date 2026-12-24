@@ -1,0 +1,76 @@
+{
+  "id": "language",
+  "name": "Language",
+  "description": "Language study notes with a header, vocabulary table, grammar, examples, and notes.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "header",
+      "name": "Header",
+      "col": 1,
+      "row": 1,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic", "date", "course"],
+        "headings": ["Header", "Title", "Topic", "Date", "Course"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "vocabulary",
+      "name": "Vocabulary",
+      "col": 1,
+      "row": 2,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Vocabulary", "Vocab", "Vocabulary Table", "Word List", "Words", "Glossary"]
+      }
+    },
+    {
+      "id": "grammar",
+      "name": "Grammar",
+      "col": 3,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Grammar", "Grammar Rules", "Grammar Points"]
+      }
+    },
+    {
+      "id": "examples",
+      "name": "Examples",
+      "col": 1,
+      "row": 3,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Examples", "Example", "Example Sentences", "Sentences"]
+      }
+    },
+    {
+      "id": "notes",
+      "name": "Notes",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Notes", "Culture Notes", "Usage Notes"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}

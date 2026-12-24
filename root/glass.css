@@ -1,0 +1,84 @@
+/* Workspace launcher glass surfaces. Loaded after root/launcher.css. */
+
+.hub-topbar {
+  background: var(--glass-bar-bg);
+  border-bottom-color: var(--glass-border);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.seg.hub-tabs {
+  background: var(--glass-hover);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.env-strip {
+  border-color: var(--glass-border);
+  background: var(--glass-panel-bg);
+  box-shadow: var(--glass-raised-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.env-cell {
+  border-right-color: var(--glass-border);
+  border-bottom-color: var(--glass-border);
+}
+
+.env-action {
+  background: transparent;
+}
+
+.app-card {
+  border-color: var(--glass-border);
+  background: var(--glass-panel-bg);
+  box-shadow: var(--glass-raised-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.app-card.is-planned {
+  background: color-mix(in srgb, var(--panel2) 72%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-card:not(.is-planned):hover {
+    border-color: var(--glass-rim);
+  }
+}
+
+.app-meta {
+  border-top-color: var(--glass-border);
+}
+
+.panel-surface {
+  border-color: var(--glass-border);
+  background: var(--glass-panel-bg);
+  box-shadow: var(--glass-raised-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+.settings-nav-link.is-active {
+  background: var(--glass-active);
+  border-color: var(--glass-border);
+  box-shadow: none;
+}
+
+.provider-item,
+.laya-section,
+.ollama-guide,
+fieldset.pref-group + fieldset.pref-group,
+.storage-group + .storage-group {
+  border-top-color: var(--glass-border);
+}
+
+.storage-row {
+  border-bottom-color: var(--glass-border);
+}
+
+.storage-json-preview {
+  background: color-mix(in srgb, var(--panel2) 62%, transparent);
+}

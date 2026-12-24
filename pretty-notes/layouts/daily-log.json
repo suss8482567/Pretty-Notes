@@ -1,0 +1,88 @@
+{
+  "id": "daily-log",
+  "name": "Daily Log / Meeting",
+  "description": "Daily logs and meeting notes with title, date, attendees, agenda, notes, and action items.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "title",
+      "name": "Title",
+      "col": 1,
+      "row": 1,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic"],
+        "headings": ["Title", "Topic", "Meeting", "Daily Log"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "date",
+      "name": "Date",
+      "col": 3,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["date"],
+        "headings": ["Date"]
+      }
+    },
+    {
+      "id": "attendees",
+      "name": "Attendees",
+      "col": 1,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Attendees", "Participants", "Present", "People"]
+      }
+    },
+    {
+      "id": "agenda",
+      "name": "Agenda",
+      "col": 2,
+      "row": 2,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Agenda", "Topics", "Discussion", "Discussion Topics"]
+      }
+    },
+    {
+      "id": "notes",
+      "name": "Notes",
+      "col": 1,
+      "row": 3,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Notes", "Meeting Notes", "Highlights", "Decisions", "Happenings"]
+      }
+    },
+    {
+      "id": "action-items",
+      "name": "Action Items",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Action Items", "Actions", "Tasks", "Next Steps", "Follow-ups"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+/* Desktop spacing, margins, and bar alignment (>= 821px only) */
+
+@media (min-width: 821px) {
+  :root {
+    --desk-pad: 20px;
+    --desk-rail-pad: 16px;
+    --desk-bar-top-h: 60px;
+    --desk-bar-sub-h: 44px;
+    --desk-bar-foot-h: 56px;
+  }
+
+  :root[data-density="compact"] {
+    --desk-bar-top-h: 52px;
+    --desk-bar-sub-h: 40px;
+    --desk-bar-foot-h: 48px;
+  }
+
+  :root[data-density="spacious"] {
+    --desk-bar-top-h: 64px;
+    --desk-bar-sub-h: 48px;
+    --desk-bar-foot-h: 60px;
+  }
+
+  /* Sidebar: uniform 16px horizontal gutter on every row and aligned header/footer heights */
+  .rail-head {
+    min-height: var(--desk-bar-top-h);
+    padding: 0 var(--desk-rail-pad);
+    align-items: center;
+  }
+
+  .rail-search {
+    padding: 12px var(--desk-rail-pad) 8px;
+  }
+
+  .rail-search .search-icon {
+    left: calc(var(--desk-rail-pad) + 12px);
+    top: calc(50% + 2px);
+  }
+
+  .rail-list {
+    padding: 4px var(--desk-rail-pad) 12px;
+    gap: 6px;
+    scrollbar-gutter: auto;
+  }
+
+  .note-item {
+    padding: 10px 12px;
+  }
+
+  .rail-foot {
+    min-height: var(--desk-bar-foot-h);
+    padding: 0 var(--desk-rail-pad);
+    align-items: center;
+  }
+
+  /* Studio column: unbroken top/bottom chrome lines and unified 20px horizontal gutter */
+  .topbar {
+    min-height: var(--desk-bar-top-h);
+    padding: 0 var(--desk-pad);
+    gap: 16px;
+    align-items: center;
+  }
+
+  #toolbar {
+    min-height: var(--desk-bar-sub-h);
+    padding: 6px var(--desk-pad);
+    gap: 6px;
+  }
+
+  .layout-bar {
+    min-height: var(--desk-bar-sub-h);
+    padding: 6px var(--desk-pad);
+    gap: 10px;
+  }
+
+  .aidock {
+    min-height: var(--desk-bar-foot-h);
+    padding: 0 var(--desk-pad);
+    gap: 12px;
+    align-items: center;
+  }
+
+  /* Plain editor and subject layout grid: matched 20px outer margins and symmetrical 16px card spacing */
+  .note-document {
+    padding-block: 28px 40px;
+    padding-inline: max(var(--desk-pad), calc((100% - var(--measure)) / 2));
+  }
+
+  .layout-grid {
+    padding: var(--desk-pad) max(var(--desk-pad), calc((100% - 1180px) / 2)) 32px;
+    gap: 16px;
+    scrollbar-gutter: auto;
+  }
+
+  .layout-box {
+    padding: 16px;
+    gap: 10px;
+  }
+}
