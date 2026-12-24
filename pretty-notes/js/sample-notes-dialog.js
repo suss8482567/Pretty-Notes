@@ -8,31 +8,31 @@ function renderPreviewLine(line) {
   const safeText = esc(line.text);
   switch (line.kind) {
     case "h1":
-      return `<div class="sn-line sn-h1">${safeText}</div>`;
+      return `<span class="sn-line sn-h1">${safeText}</span>`;
     case "h2":
-      return `<div class="sn-line sn-h2">${safeText}</div>`;
+      return `<span class="sn-line sn-h2">${safeText}</span>`;
     case "quote":
-      return `<div class="sn-line sn-quote">${safeText}</div>`;
+      return `<span class="sn-line sn-quote">${safeText}</span>`;
     case "task-done":
-      return `<div class="sn-line sn-task is-done"><span class="sn-task-mark" aria-hidden="true">✓</span><span>${safeText}</span></div>`;
+      return `<span class="sn-line sn-task is-done"><span class="sn-task-mark" aria-hidden="true">✓</span><span class="sn-task-text">${safeText}</span></span>`;
     case "task":
-      return `<div class="sn-line sn-task"><span class="sn-task-mark" aria-hidden="true">○</span><span>${safeText}</span></div>`;
+      return `<span class="sn-line sn-task"><span class="sn-task-mark" aria-hidden="true">○</span><span class="sn-task-text">${safeText}</span></span>`;
     case "bullet":
-      return `<div class="sn-line sn-bullet">${safeText}</div>`;
+      return `<span class="sn-line sn-bullet">${safeText}</span>`;
     case "num":
-      return `<div class="sn-line sn-num">${safeText}</div>`;
+      return `<span class="sn-line sn-num">${safeText}</span>`;
     case "table":
-      return `<div class="sn-line sn-table">${safeText}</div>`;
+      return `<span class="sn-line sn-table">${safeText}</span>`;
     case "diagram":
-      return `<div class="sn-line sn-code-meta">${safeText}</div>`;
+      return `<span class="sn-line sn-code-meta">${safeText}</span>`;
     case "code-meta":
-      return `<div class="sn-line sn-code-meta">${safeText}</div>`;
+      return `<span class="sn-line sn-code-meta">${safeText}</span>`;
     case "code":
-      return `<div class="sn-line sn-code">${safeText}</div>`;
+      return `<span class="sn-line sn-code">${safeText}</span>`;
     case "hr":
-      return `<div class="sn-line sn-hr" aria-hidden="true"></div>`;
+      return `<span class="sn-line sn-hr" aria-hidden="true"></span>`;
     default:
-      return `<div class="sn-line sn-p">${safeText}</div>`;
+      return `<span class="sn-line sn-p">${safeText}</span>`;
   }
 }
 

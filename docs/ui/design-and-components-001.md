@@ -212,7 +212,7 @@ Only one bar is visible at a time (`#mobilePrimaryBar`, `#mobileListsBar`, `#mob
 - **Note actions** (`#noteActionsDlg`): Open note, Duplicate, Export Markdown, Hold to delete. Opened by long-press on a note or from the row actions.
 - **Insert** (`#slashSheetDlg`): search field and grouped slash command list.
 - **More menu** (`#mobileMoreMenu`): popover menu with new note, sample notes, duplicate, export, hold-to-delete, workspace apps, and settings.
-- **Sample notes** (`#testTextDlg`): spacious centered modal on desktop and full-screen 2-column (1-column below `390px`) gallery on mobile (`pretty-notes/styles/sample-notes.css`), showing downward-fading note previews over unboxed icon, title, and description metadata with an "Open in new note" checkbox.
+- **Sample notes** (`#testTextDlg`): spacious centered modal on desktop and full-screen 2-column (1-column below `350px`) gallery on mobile (`pretty-notes/styles/sample-notes.css`), showing downward-fading note previews over unboxed icon, title, and description metadata with an "Open in new note" checkbox.
 - **Active AI task** (`#mobileTaskPopover`): popover showing note title, model, stage, progress, and Cancel.
 
 Dialogs use native `<dialog>` with `showModal()` and `close()`. Clicking the backdrop or pressing Escape closes them (`closedby="any"` plus the fallback). Mobile sheets support swipe-down dismiss; see `docs/ui/motion-and-transitions-001.md`.
