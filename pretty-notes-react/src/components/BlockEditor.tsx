@@ -14,6 +14,9 @@ import {
   stripSlashQuery
 } from "../core/editor/slash-commands.ts";
 import type { SlashCommand } from "../core/editor/slash-commands.ts";
+import type { AiActionId } from "../core/ai/prompts.ts";
+import { resolveSelectionScope } from "../core/diff/selection-range.ts";
+import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
 import { applySyntaxActionToText } from "../state/note-helpers.ts";
 import { ActiveBlockEditor } from "./ActiveBlockEditor.tsx";
@@ -33,6 +36,8 @@ export interface BlockEditorHandle {
   commit: () => void;
   applyCommand: (command: ToolbarCommand) => void;
   focusStart: () => void;
+  getSelectionScope: () => SelectionScope | null;
+  getActiveTextarea: () => HTMLTextAreaElement | null;
 }
 
 export const BlockEditor = forwardRef<
@@ -40,8 +45,10 @@ export const BlockEditor = forwardRef<
   {
     onOpenSamples: () => void;
     onEditingChange: (editing: boolean) => void;
+    onRunAiAction?: (action: AiActionId, scope: SelectionScope | null) => void;
+    onSelectionScopeChange?: (scope: SelectionScope | null) => void;
   }
->(function BlockEditor({ onOpenSamples, onEditingChange }, ref) {
+>(function BlockEditor({ onOpenSamples, onEditingChange, onRunAiAction, onSelectionScopeChange }, ref) {
   const { activeNote, updateNoteBody } = useNotes();
   const { themeKey } = useAppearance();
   const { notify, setIsEditing } = useNotifications();
@@ -221,14 +228,15 @@ export const BlockEditor = forwardRef<
       const range = slash.open ? { start: slash.start, end: slash.end } : undefined;
       closeSlash();
 
-      if (item.kind === "ai") {
+      if (item.kind === "ai" && item.aiAction) {
         if (range && activeEditRef.current) {
           const stripped = stripSlashQuery(activeEditRef.current.value, range);
           setActiveEdit({ ...activeEditRef.current, value: stripped });
         }
-        notify({
-          level: "info",
-          message: `"${item.label}" will be wired when the AI & Diff Review UI is added next.`
+        const action = item.aiAction;
+        requestAnimationFrame(() => {
+          commit();
+          onRunAiAction?.(action, null);
         });
         return;
       }
@@ -237,7 +245,7 @@ export const BlockEditor = forwardRef<
       if (!snippet) return;
       applySnippet(snippet.text, snippet.caretOffset, range);
     },
-    [applySnippet, closeSlash, notify, slash.end, slash.open, slash.start]
+    [applySnippet, closeSlash, commit, onRunAiAction, slash.end, slash.open, slash.start]
   );
 
   const applyCommand = useCallback(
@@ -307,6 +315,50 @@ export const BlockEditor = forwardRef<
     [applySnippet, openAppend, updateSlashFromCursor]
   );
 
+  const readSelectionScope = useCallback((): SelectionScope | null => {
+    const ta = textareaRef.current;
+    const edit = activeEditRef.current;
+    if (ta && edit && document.activeElement === ta && ta.selectionEnd > ta.selectionStart) {
+      const selected = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+      if (selected.trim()) {
+        if (edit.mode === "block") {
+          const block = blocksRef.current[edit.index];
+          let blockStart = 0;
+          for (let i = 0; i < edit.index; i++) blockStart += blocksRef.current[i]?.raw.length ?? 0;
+          return resolveSelectionScope({
+            fullBody: activeNote.body,
+            selectedText: selected,
+            blockStart,
+            blockRaw: block?.raw ?? null
+          });
+        }
+        return resolveSelectionScope({
+          fullBody: activeNote.body,
+          selectedText: selected
+        });
+      }
+    }
+    const sel = window.getSelection?.();
+    const docEl = document.getElementById("pnr-note-document");
+    if (!sel || sel.isCollapsed || !docEl) return null;
+    const selectedText = sel.toString();
+    if (!selectedText.trim()) return null;
+    if (!docEl.contains(sel.anchorNode) && !docEl.contains(sel.focusNode)) return null;
+    return resolveSelectionScope({
+      fullBody: activeNote.body,
+      selectedText
+    });
+  }, [activeNote.body]);
+
+  useEffect(() => {
+    if (!onSelectionScopeChange) return;
+    const onSelectionChange = () => {
+      onSelectionScopeChange(readSelectionScope());
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
+  }, [onSelectionScopeChange, readSelectionScope]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -315,9 +367,11 @@ export const BlockEditor = forwardRef<
       focusStart: () => {
         if (blocksRef.current.length === 0) openAppend("");
         else openBlock(0);
-      }
+      },
+      getSelectionScope: readSelectionScope,
+      getActiveTextarea: () => textareaRef.current
     }),
-    [applyCommand, commit, openAppend, openBlock]
+    [applyCommand, commit, openAppend, openBlock, readSelectionScope]
   );
 
   const handleToggleTask = useCallback(

@@ -65,7 +65,7 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 
 ## Unit Tests
 
-Six test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
+Seven test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
 
 - `storage-and-prefs.test.ts`
 - `ai-core.test.ts`
@@ -73,10 +73,23 @@ Six test suites live in `pretty-notes-react/tests/` and run with Node's built-in
 - `editor-and-mermaid.test.ts`
 - `layouts-and-motion.test.ts`
 - `state-helpers.test.ts`
+- `ai-prompts-and-runner.test.ts`
+
+## AI UX & Selection Toolbox
+
+Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + `state/ai-runner.ts` with zero cross-imports:
+
+- `core/ai/prompts.ts` — `PROMPTS` (`pretty`, `polish*`, `proofread`, `extend`, `summary`, `suggest`, `diagram`, `template`, `custom`), `DIFF_REVIEW_ACTIONS`, `SELECTION_SCOPED_ACTIONS`, token budget clamping, percent parser, and `buildDiffReviewViewModel()`.
+- `state/ai-runner.ts` — `executeAiAction()` streaming orchestrator handling chunking (external 4500/7000, local 1000/2200, single run for templates), abort guards, and SSE/local streaming callbacks.
+- `AiActionBar.tsx` — aligned `56px` bottom bar with **Pretty** (switching to **Pretty selection** when text is selected), **Polish** tone menu (`General`, `Professional`, `Simple`, `Friendly`), **Proofread**, **Summarize**, **Suggest**, **Extend**, **Diagram**, **Custom…**, **Undo**, backend label, and progress/cancel bar.
+- `DiffReviewPanel.tsx` — replaces editor/toolbar while streaming or reviewing; shows plain-language `describeEdit()` summary, dynamic legend (`Removed`, `Added`, `Original restored`), hairline diff prose, fallback draft override (**Use model draft**), up to 60 change rows with **Restore original** / **Keep model** toggles (+ **Show all**), `Keep original casing` checkbox, conditional **Auto cleanup** (Laya classifier), **Discard**, and **Accept**.
+- `AiResultPanel.tsx` — flat side panel rendering live streamed text or sanitized Markdown/Mermaid output with **Insert at end**, **Replace** (with **Undo** toast), **Copy**, and **Close**.
+- `CustomPromptDialog.tsx` — native `<dialog closedby="any">` with starter prompts and `Ctrl/Cmd+Enter` submit.
+- `SelectionToolbox.tsx` — desktop right-click vertical frosted-glass context menu (`role="menu"`) with **Pretty**, **Polish**, **Proofread** (selection-scoped), **Copy**, **Cut** (editable only), **Paste** (editable only), **Select all**, **Browser menu** (12s native bypass; `Shift+Right-click` also bypasses), and full keyboard navigation.
+- Slash AI items (`pretty`, `polish`, `summary`, `diagram`) execute `runAiAction` directly.
 
 ## Remaining Work (Next Milestones)
 
-- AI action bar, streaming runner wiring, Diff Review panel, and Selection Toolbox.
 - Shared Table Editor, Mermaid visual builders, Subject Layout Grid, and Templates dialog.
 - Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
 - Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`).

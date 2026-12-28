@@ -49,7 +49,13 @@ export type IconName =
   | "lightbulb"
   | "extend"
   | "proofread"
-  | "external";
+  | "external"
+  | "copy"
+  | "cut"
+  | "paste"
+  | "chevronDown"
+  | "stop"
+  | "chat";
 
 const PATHS: Record<IconName, ReactNode> = {
   brand: (
@@ -394,7 +400,31 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M10 14 19 5" />
       <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />
     </>
-  )
+  ),
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>
+  ),
+  cut: (
+    <>
+      <circle cx="6" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <path d="M20 4 8.12 15.88" />
+      <path d="M14.47 14.48 20 20" />
+      <path d="M8.12 8.12 12 12" />
+    </>
+  ),
+  paste: (
+    <>
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    </>
+  ),
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
 };
 
 export function resolveIconName(name: string): IconName {

@@ -9,56 +9,34 @@ import {
   saveJSON
 } from "../core/storage/adapter.ts";
 import { DEFAULT_LAYA_CONFIG, normalizeLayaConfig } from "../core/ai/laya-config.ts";
-import { getBackendDisplayLabel } from "../core/ai/routing.ts";
 import { sanitizeApiKey } from "../core/ai/ollama-config.ts";
+import {
+  ACTION_LABELS,
+  buildDiffReviewViewModel,
+  DIFF_REVIEW_ACTIONS,
+  toggleRunModelDraft,
+  updateRunFlagChoice
+} from "../core/ai/prompts.ts";
+import type { AiActionId, DiffReviewViewModel } from "../core/ai/prompts.ts";
+import { formatAiError, getBackendDisplayLabel, getErrorDebugDetails } from "../core/ai/runtime.ts";
+import { applySelectionReplacement } from "../core/diff/selection-range.ts";
+import type { SelectionScope } from "../core/diff/selection-range.ts";
+import { INITIAL_REVIEW, INITIAL_TASK, runLayaAutoCleanup } from "./ai-diff-actions.ts";
+import type { AiTaskState, DiffReviewState } from "./ai-diff-actions.ts";
+import { executeAiAction, INITIAL_RESULT_PANEL } from "./ai-runner.ts";
+import type { ResultPanelState } from "./ai-runner.ts";
+import { useNotes } from "./notes-store.tsx";
+import { useNotifications } from "./notifications-store.tsx";
 
-export interface AiTaskState {
-  busy: boolean;
-  label: string;
-  status: string;
-  progress: number | null;
-  noteId: string | null;
-  streamingText: string;
-  error: string | null;
-  requestId: number;
+export type { AiTaskState, DiffReviewState };
+
+export interface RunAiInput {
+  action: AiActionId;
+  noteId?: string;
+  noteBody?: string;
+  extraParam?: string;
+  scope?: SelectionScope | null;
 }
-
-export type DiffReviewMode = "pretty" | "polish" | "proofread" | "template" | "selection";
-
-export interface DiffReviewState {
-  isReviewing: boolean;
-  reviewNoteId: string | null;
-  prevText: string;
-  finalText: string;
-  rawModelOutput: string;
-  reviewMode: DiffReviewMode;
-  showAllFlags: boolean;
-  lastUndoNoteId: string | null;
-  lastUndoText: string | null;
-}
-
-const INITIAL_TASK: AiTaskState = {
-  busy: false,
-  label: "",
-  status: "",
-  progress: null,
-  noteId: null,
-  streamingText: "",
-  error: null,
-  requestId: 0
-};
-
-const INITIAL_REVIEW: DiffReviewState = {
-  isReviewing: false,
-  reviewNoteId: null,
-  prevText: "",
-  finalText: "",
-  rawModelOutput: "",
-  reviewMode: "pretty",
-  showAllFlags: false,
-  lastUndoNoteId: null,
-  lastUndoText: null
-};
 
 export interface AiContextValue {
   providers: ProvidersMap;
@@ -67,33 +45,51 @@ export interface AiContextValue {
   layaConfig: LayaConfig;
   task: AiTaskState;
   review: DiffReviewState;
+  reviewView: DiffReviewViewModel | null;
+  resultPanel: ResultPanelState;
   isAiAvailable: boolean;
   setSelectedBackend: (backend: string) => void;
   updateProvider: (key: string, patch: Partial<ProviderConfig>) => void;
   updateLayaConfig: (patch: Partial<LayaConfig>) => void;
   resetLayaConfig: () => void;
-  beginTask: (label: string, noteId: string | null) => { requestId: number; signal: AbortSignal };
-  updateTaskProgress: (requestId: number, patch: Partial<Pick<AiTaskState, "status" | "progress" | "streamingText">>) => void;
-  finishTask: (requestId: number, error?: string | null) => void;
+  runAiAction: (input: RunAiInput) => Promise<void>;
   cancelTask: () => void;
-  startReview: (input: { noteId: string; prevText: string; finalText: string; rawModelOutput?: string; mode: DiffReviewMode }) => void;
-  setReviewMode: (mode: DiffReviewMode) => void;
+  setFlagChoice: (runIdx: number, flagIdx: number, choice: "orig" | "model") => void;
+  toggleFallbackDraft: (runIdx: number) => void;
+  setKeepCase: (value: boolean) => void;
   toggleShowAllFlags: () => void;
-  recordUndoSnapshot: (noteId: string, prevText: string) => void;
-  clearReview: () => void;
+  runAutoCleanup: () => Promise<void>;
+  acceptReview: () => void;
+  discardReview: () => void;
+  undoLastAiEdit: () => void;
+  closeResultPanel: () => void;
+  insertResultIntoNote: () => void;
+  replaceNoteWithResult: () => void;
 }
 
 const AiContext = createContext<AiContextValue | null>(null);
 
 export function AiProvider({ children }: { children: ReactNode }) {
+  const { activeNote, activeNoteId, notes, selectNote, updateNoteBody } = useNotes();
+  const { notify } = useNotifications();
+
   const [providers, setProviders] = useState<ProvidersMap>(() => loadProvidersState());
   const [selectedBackend, setSelectedBackendState] = useState<string>(() => loadSelectedBackend());
   const [layaConfig, setLayaConfig] = useState<LayaConfig>(() => loadLayaConfigState());
   const [task, setTask] = useState<AiTaskState>(INITIAL_TASK);
   const [review, setReview] = useState<DiffReviewState>(INITIAL_REVIEW);
+  const [resultPanel, setResultPanel] = useState<ResultPanelState>(INITIAL_RESULT_PANEL);
 
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
+  const activeNoteIdRef = useRef(activeNoteId);
+  activeNoteIdRef.current = activeNoteId;
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+  const resultRef = useRef(resultPanel);
+  resultRef.current = resultPanel;
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -107,6 +103,16 @@ export function AiProvider({ children }: { children: ReactNode }) {
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (review.isReviewing && review.reviewNoteId && review.reviewNoteId !== activeNoteId) {
+      setReview(prev => ({
+        ...INITIAL_REVIEW,
+        lastUndoNoteId: prev.lastUndoNoteId,
+        lastUndoText: prev.lastUndoText
+      }));
+    }
+  }, [activeNoteId, review.isReviewing, review.reviewNoteId]);
 
   const setSelectedBackend = useCallback((backend: string) => {
     const clean = backend.trim() || "auto";
@@ -138,149 +144,193 @@ export function AiProvider({ children }: { children: ReactNode }) {
     saveJSON(GLOBAL_KEYS.layaConfig, next);
   }, []);
 
-  const beginTask = useCallback((label: string, noteId: string | null) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const requestId = ++requestIdRef.current;
-    setTask({
-      busy: true,
-      label,
-      status: "Starting…",
-      progress: null,
-      noteId,
-      streamingText: "",
-      error: null,
-      requestId
-    });
-    return { requestId, signal: controller.signal };
-  }, []);
-
-  const updateTaskProgress = useCallback(
-    (requestId: number, patch: Partial<Pick<AiTaskState, "status" | "progress" | "streamingText">>) => {
-      setTask(prev => (prev.requestId === requestId ? { ...prev, ...patch } : prev));
-    },
-    []
-  );
-
-  const finishTask = useCallback((requestId: number, error: string | null = null) => {
-    setTask(prev =>
-      prev.requestId === requestId
-        ? { ...prev, busy: false, error, status: error ? "" : prev.status }
-        : prev
-    );
-    if (requestIdRef.current === requestId) abortRef.current = null;
-  }, []);
-
   const cancelTask = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
     requestIdRef.current += 1;
     setTask(INITIAL_TASK);
+    setResultPanel(prev => (prev.streaming ? { ...prev, streaming: false } : prev));
   }, []);
 
-  const startReview = useCallback(
-    (input: {
-      noteId: string;
-      prevText: string;
-      finalText: string;
-      rawModelOutput?: string;
-      mode: DiffReviewMode;
-    }) => {
-      setReview(prev => ({
-        ...prev,
-        isReviewing: true,
-        reviewNoteId: input.noteId,
-        prevText: input.prevText,
-        finalText: input.finalText,
-        rawModelOutput: input.rawModelOutput ?? "",
-        reviewMode: input.mode,
-        showAllFlags: false
-      }));
+  const applyWithUndo = useCallback(
+    (targetId: string, prevBody: string, nextBody: string, message: string) => {
+      updateNoteBody(targetId, nextBody, { immediate: true });
+      setReview({ ...INITIAL_REVIEW, lastUndoNoteId: targetId, lastUndoText: prevBody });
+      notify({
+        message,
+        level: "success",
+        action: {
+          label: "Undo",
+          onClick: () => {
+            updateNoteBody(targetId, prevBody, { immediate: true });
+            selectNote(targetId);
+            setReview(prev => ({ ...prev, lastUndoNoteId: null, lastUndoText: null }));
+            notify({ message: "Restored previous note version.", level: "info" });
+          }
+        }
+      });
     },
-    []
+    [notify, selectNote, updateNoteBody]
   );
 
-  const setReviewMode = useCallback((mode: DiffReviewMode) => {
-    setReview(prev => ({ ...prev, reviewMode: mode }));
-  }, []);
+  const runAiAction = useCallback(
+    async ({ action, noteId, noteBody, extraParam, scope = null }: RunAiInput) => {
+      const targetNoteId = noteId ?? activeNote.id;
+      const targetBody = noteBody ?? activeNote.body;
+      if (!targetBody.trim() || (scope && !scope.text.trim())) {
+        notify({ message: "Write something in this note before running AI actions.", level: "warning", dedupeKey: "ai-empty-note" });
+        return;
+      }
 
-  const toggleShowAllFlags = useCallback(() => {
-    setReview(prev => ({ ...prev, showAllFlags: !prev.showAllFlags }));
-  }, []);
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const reqId = ++requestIdRef.current;
+      const isDiffAction = DIFF_REVIEW_ACTIONS.has(action);
 
-  const recordUndoSnapshot = useCallback((noteId: string, prevText: string) => {
-    setReview(prev => ({ ...prev, lastUndoNoteId: noteId, lastUndoText: prevText }));
-  }, []);
+      setTask({ busy: true, action, label: ACTION_LABELS[action], status: "Starting…", progress: null, noteId: targetNoteId, streamingText: "", streamingReview: isDiffAction, error: null, requestId: reqId });
+      if (!isDiffAction) {
+        setResultPanel({ open: true, noteId: targetNoteId, action, title: ACTION_LABELS[action], raw: "", streaming: true });
+      }
 
-  const clearReview = useCallback(() => {
-    setReview(prev => ({
-      ...INITIAL_REVIEW,
-      lastUndoNoteId: prev.lastUndoNoteId,
-      lastUndoText: prev.lastUndoText
-    }));
-  }, []);
+      try {
+        const result = await executeAiAction({
+          action, noteBody: targetBody, extraParam, scope, selectedBackend, providers, signal: controller.signal,
+          onStatus: (status, progress) => {
+            if (requestIdRef.current === reqId) setTask(prev => (prev.requestId === reqId ? { ...prev, status, progress } : prev));
+          },
+          onStreamText: accumulated => {
+            if (requestIdRef.current !== reqId) return;
+            setTask(prev => (prev.requestId === reqId ? { ...prev, streamingText: accumulated } : prev));
+            if (!isDiffAction) setResultPanel(prev => (prev.open && prev.noteId === targetNoteId ? { ...prev, raw: accumulated, streaming: true } : prev));
+          }
+        });
+        if (requestIdRef.current !== reqId) return;
+        abortRef.current = null;
+        setTask(INITIAL_TASK);
 
-  const backendLabel = useMemo(
-    () => getBackendDisplayLabel(selectedBackend, providers),
-    [selectedBackend, providers]
+        if (result.kind === "review") {
+          const openReview = () => setReview(prev => ({ ...prev, isReviewing: true, reviewNoteId: targetNoteId, reviewAction: result.action, reviewMode: result.reviewMode, prevText: targetBody, runs: result.runs, scope: result.scope, keepCase: result.action === "pretty", showAllFlags: false }));
+          if (activeNoteIdRef.current === targetNoteId) openReview();
+          else notify({ message: `${ACTION_LABELS[result.action]} is ready to review.`, level: "info", action: { label: "Review changes", onClick: () => { selectNote(targetNoteId); openReview(); } } });
+        } else {
+          const openPanel = () => setResultPanel({ open: true, noteId: targetNoteId, action: result.action, title: result.title, raw: result.raw, streaming: false });
+          if (activeNoteIdRef.current === targetNoteId) openPanel();
+          else {
+            setResultPanel(prev => ({ ...prev, streaming: false }));
+            notify({ message: `${result.title} is ready.`, level: "info", action: { label: "View result", onClick: () => { selectNote(targetNoteId); openPanel(); } } });
+          }
+        }
+      } catch (err) {
+        if (requestIdRef.current !== reqId) return;
+        abortRef.current = null;
+        setTask(INITIAL_TASK);
+        if (!isDiffAction) setResultPanel(prev => (prev.streaming ? (prev.raw ? { ...prev, streaming: false } : INITIAL_RESULT_PANEL) : prev));
+        if ((err as { name?: string })?.name === "AbortError") return;
+        notify({ message: formatAiError(err), level: "error", title: "AI request failed", details: getErrorDebugDetails(err) ?? undefined });
+      }
+    },
+    [activeNote.body, activeNote.id, notify, providers, selectNote, selectedBackend]
   );
 
+  const reviewView = useMemo<DiffReviewViewModel | null>(() => {
+    if (!review.isReviewing || !review.runs.length) return null;
+    return buildDiffReviewViewModel({ runs: review.runs, action: review.reviewAction, reviewMode: review.reviewMode, keepCase: review.keepCase, scopeWordCount: review.scope?.wordCount ?? 0 });
+  }, [review.isReviewing, review.keepCase, review.reviewAction, review.reviewMode, review.runs, review.scope]);
+
+  const setFlagChoice = useCallback((runIdx: number, flagIdx: number, choice: "orig" | "model") => {
+    setReview(prev => ({ ...prev, runs: updateRunFlagChoice(prev.runs, runIdx, flagIdx, choice) }));
+  }, []);
+
+  const toggleFallbackDraft = useCallback((runIdx: number) => {
+    setReview(prev => ({ ...prev, runs: toggleRunModelDraft(prev.runs, runIdx) }));
+  }, []);
+
+  const setKeepCase = useCallback((value: boolean) => setReview(prev => ({ ...prev, keepCase: value })), []);
+  const toggleShowAllFlags = useCallback(() => setReview(prev => ({ ...prev, showAllFlags: !prev.showAllFlags })), []);
+
+  const runAutoCleanup = useCallback(async () => {
+    const current = reviewRef.current;
+    if (!current.isReviewing || !current.runs.length) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqId = ++requestIdRef.current;
+    setTask({ busy: true, action: null, label: "Auto cleanup", status: "Loading decision model…", progress: null, noteId: current.reviewNoteId, streamingText: "", streamingReview: false, error: null, requestId: reqId });
+    try {
+      const { runs, count } = await runLayaAutoCleanup({
+        review: current,
+        signal: controller.signal,
+        onStatus: (status, progress) => {
+          if (requestIdRef.current === reqId) setTask(prev => (prev.requestId === reqId ? { ...prev, status, progress } : prev));
+        }
+      });
+      if (requestIdRef.current !== reqId) return;
+      abortRef.current = null;
+      setTask(INITIAL_TASK);
+      if (count > 0) {
+        setReview(prev => ({ ...prev, runs }));
+        notify({ message: `Reviewed ${count} change${count === 1 ? "" : "s"} with Auto cleanup.`, level: "success" });
+      }
+    } catch (err) {
+      if (requestIdRef.current !== reqId) return;
+      abortRef.current = null;
+      setTask(INITIAL_TASK);
+      if ((err as { name?: string })?.name === "AbortError") return;
+      notify({ message: formatAiError(err), level: "error", title: "Auto cleanup unavailable", details: getErrorDebugDetails(err) ?? undefined });
+    }
+  }, [notify]);
+
+  const undoLastAiEdit = useCallback(() => {
+    const { lastUndoNoteId, lastUndoText } = reviewRef.current;
+    if (!lastUndoNoteId || lastUndoText === null) return;
+    updateNoteBody(lastUndoNoteId, lastUndoText, { immediate: true });
+    selectNote(lastUndoNoteId);
+    setReview(prev => ({ ...prev, lastUndoNoteId: null, lastUndoText: null }));
+    notify({ message: "Restored previous note version.", level: "info" });
+  }, [notify, selectNote, updateNoteBody]);
+
+  const acceptReview = useCallback(() => {
+    const current = reviewRef.current;
+    if (!current.isReviewing || !current.reviewNoteId) return;
+    const vm = buildDiffReviewViewModel({ runs: current.runs, action: current.reviewAction, reviewMode: current.reviewMode, keepCase: current.keepCase, scopeWordCount: current.scope?.wordCount ?? 0 });
+    const nextBody = current.scope ? applySelectionReplacement(current.scope, vm.finalText) : vm.finalText;
+    applyWithUndo(current.reviewNoteId, current.prevText, nextBody, "Applied reviewed changes.");
+  }, [applyWithUndo]);
+
+  const discardReview = useCallback(() => setReview(prev => ({ ...INITIAL_REVIEW, lastUndoNoteId: prev.lastUndoNoteId, lastUndoText: prev.lastUndoText })), []);
+  const closeResultPanel = useCallback(() => setResultPanel(INITIAL_RESULT_PANEL), []);
+
+  const insertResultIntoNote = useCallback(() => {
+    const current = resultRef.current;
+    if (!current.noteId || !current.raw.trim()) return;
+    const target = notesRef.current.find(n => n.id === current.noteId);
+    if (!target) return;
+    const base = target.body.trimEnd();
+    updateNoteBody(target.id, base ? `${base}\n\n${current.raw.trim()}\n` : `${current.raw.trim()}\n`, { immediate: true });
+    notify({ message: "Inserted AI output at the end of the note.", level: "success" });
+  }, [notify, updateNoteBody]);
+
+  const replaceNoteWithResult = useCallback(() => {
+    const current = resultRef.current;
+    if (!current.noteId || !current.raw.trim()) return;
+    const target = notesRef.current.find(n => n.id === current.noteId);
+    if (!target) return;
+    applyWithUndo(target.id, target.body, `${current.raw.trim()}\n`, "Replaced note with AI output.");
+  }, [applyWithUndo]);
+
+  const backendLabel = useMemo(() => getBackendDisplayLabel(selectedBackend, providers), [selectedBackend, providers]);
   const isAiAvailable = useMemo(() => {
     if (selectedBackend.startsWith("ext:")) {
       const p = providers[selectedBackend.slice(4)];
-      if (!p || !p.baseUrl?.trim() || !p.model?.trim()) return false;
-      if (p.needsKey && !sanitizeApiKey(p.apiKey)) return false;
-      return true;
+      return Boolean(p?.baseUrl?.trim() && p?.model?.trim() && (!p.needsKey || sanitizeApiKey(p.apiKey)));
     }
     return typeof globalThis.navigator !== "undefined" && Boolean((globalThis.navigator as { gpu?: unknown }).gpu);
   }, [providers, selectedBackend]);
 
   const value = useMemo<AiContextValue>(
-    () => ({
-      providers,
-      selectedBackend,
-      backendLabel,
-      layaConfig,
-      task,
-      review,
-      isAiAvailable,
-      setSelectedBackend,
-      updateProvider,
-      updateLayaConfig,
-      resetLayaConfig,
-      beginTask,
-      updateTaskProgress,
-      finishTask,
-      cancelTask,
-      startReview,
-      setReviewMode,
-      toggleShowAllFlags,
-      recordUndoSnapshot,
-      clearReview
-    }),
-    [
-      providers,
-      selectedBackend,
-      backendLabel,
-      layaConfig,
-      task,
-      review,
-      isAiAvailable,
-      setSelectedBackend,
-      updateProvider,
-      updateLayaConfig,
-      resetLayaConfig,
-      beginTask,
-      updateTaskProgress,
-      finishTask,
-      cancelTask,
-      startReview,
-      setReviewMode,
-      toggleShowAllFlags,
-      recordUndoSnapshot,
-      clearReview
-    ]
+    () => ({ providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult }),
+    [providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult]
   );
 
   return <AiContext.Provider value={value}>{children}</AiContext.Provider>;

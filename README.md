@@ -51,7 +51,7 @@ If no local model is available, connect an external provider in Global Settings.
 
 - `index.html`, `root/` — workspace apps page and Global Settings.
 - `pretty-notes/` — the notes app: editor logic, styles, and tests.
-- `pretty-notes-react/` — standalone React 19, TypeScript, and Tailwind v4 rewrite (core, state stores, and desktop shell ready; AI UI, visual editors, settings, and mobile view pending).
+- `pretty-notes-react/` — standalone React 19, TypeScript, and Tailwind v4 rewrite (core, state stores, desktop shell, AI action bar, streaming diff review, result panel, and selection menu ready; visual editors, layouts, settings, and mobile view pending).
 - `shared/` — shared AI runtime, storage, theme, notifications, icons, and styles.
 - `docs/` — detailed notes on how features work (written for agents and maintainers).
 - `AGENTS.md` — short guide for agents. `CHANGELOG.md` — dated list of notable changes.

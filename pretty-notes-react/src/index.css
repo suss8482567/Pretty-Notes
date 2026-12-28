@@ -473,7 +473,9 @@ dialog::backdrop {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   aside,
   header,
-  #pnr-toolbar {
+  #pnr-toolbar,
+  #pnr-ai-bar,
+  #pnr-ai-result {
     background: var(--pnr-panel);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -482,9 +484,18 @@ dialog::backdrop {
 
 :root[data-transparency="solid"] aside,
 :root[data-transparency="solid"] header,
-:root[data-transparency="solid"] #pnr-toolbar {
+:root[data-transparency="solid"] #pnr-toolbar,
+:root[data-transparency="solid"] #pnr-ai-bar,
+:root[data-transparency="solid"] #pnr-ai-result {
   background: var(--pnr-panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
