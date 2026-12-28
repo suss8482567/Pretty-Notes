@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Pretty notes React</title>
+<meta name="description" content="Standalone React 19 Markdown notes workspace with in-browser WebGPU AI formatting, word-fidelity diff review, Mermaid diagrams, templates, and custom appearance.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f4ef">
+<script>
+try {
+  var raw = localStorage.getItem("pn_appearance");
+  var a = raw ? JSON.parse(raw) : {};
+  var scheme = a.colorScheme === "light" || a.colorScheme === "dark" ? a.colorScheme : "light dark";
+  var palette = a.palette === "slate" || a.palette === "contrast" ? a.palette : "paper";
+  document.querySelector('meta[name="color-scheme"]').content = scheme;
+  var r = document.documentElement;
+  r.dataset.palette = palette;
+  if (a.editorFont) r.dataset.editorFont = a.editorFont;
+  if (a.previewFont) r.dataset.previewFont = a.previewFont;
+  if (a.measure) r.dataset.measure = a.measure;
+  if (a.density) r.dataset.density = a.density;
+  if (a.motion) r.dataset.motion = a.motion;
+  r.dataset.transparency = a.transparency === "solid" ? "solid" : "system";
+  if (a.fontSize) r.style.setProperty("--editor-size", Number(a.fontSize) + "px");
+  var isDark = scheme === "dark" || (scheme === "light dark" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var bgMap = {
+    paper: { light: "#f6f4ef", dark: "#141413" },
+    slate: { light: "#f3f5f8", dark: "#0d1219" },
+    contrast: { light: "#ffffff", dark: "#090b0f" }
+  };
+  document.querySelector('meta[name="theme-color"]').content = (bgMap[palette] || bgMap.paper)[isDark ? "dark" : "light"];
+  if (isDark) r.classList.add("dark");
+  else r.classList.remove("dark");
+} catch (e) {}
+</script>
+<meta property="og:title" content="Pretty notes React">
+<meta property="og:description" content="Standalone React 19 Markdown notes workspace with in-browser WebGPU AI formatting, word-fidelity diff review, Mermaid diagrams, templates, and custom appearance.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="./src/main.tsx"></script>
+</body>
+</html>

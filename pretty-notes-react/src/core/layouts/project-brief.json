@@ -1,0 +1,76 @@
+{
+  "id": "project-brief",
+  "name": "Project Brief",
+  "description": "Project notes with a header, goal, decisions, tasks, and notes.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "header",
+      "name": "Header",
+      "col": 1,
+      "row": 1,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic", "date", "course"],
+        "headings": ["Header", "Title", "Topic", "Date", "Course", "Project"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "goal",
+      "name": "Goal",
+      "col": 1,
+      "row": 2,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Goal", "Goals", "Objective", "Objectives", "Purpose"]
+      }
+    },
+    {
+      "id": "decisions",
+      "name": "Decisions",
+      "col": 3,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Decisions", "Decision", "Key Decisions", "Scope"]
+      }
+    },
+    {
+      "id": "tasks",
+      "name": "Tasks",
+      "col": 1,
+      "row": 3,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Tasks", "Action Items", "Milestones", "Todo", "To Do", "Next Steps"]
+      }
+    },
+    {
+      "id": "notes",
+      "name": "Notes",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Notes", "Risks", "Open Questions", "Risks and Open Questions", "Notes and Risks"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}

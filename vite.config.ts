@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(() => {
   return {
@@ -9,10 +11,13 @@ export default defineConfig(() => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           prettyNotes: path.resolve(__dirname, 'pretty-notes/index.html'),
+          prettyNotesReact: path.resolve(__dirname, 'pretty-notes-react/index.html'),
         },
       },
     },
     plugins: [
+      react(),
+      tailwindcss(),
       {
         name: 'copy-unbundled-assets',
         apply: 'build',
@@ -32,6 +37,7 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        '@pnr': path.resolve(__dirname, 'pretty-notes-react/src'),
       },
     },
     server: {

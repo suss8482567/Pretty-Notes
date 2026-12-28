@@ -2,6 +2,10 @@
 
 Newest entries first. One short line per notable change: what changed and why it matters.
 
+## 2026-12-28
+
+- Pretty notes React (scaffold & core): Added isolated `pretty-notes-react/` (React 19, TypeScript, Tailwind CSS v4, Vite entry `prettyNotesReact`, strict `tsconfig.json`), bundled `marked`/`dompurify`/`mermaid` while keeping `@huggingface/transformers` dynamic, ported the modular TypeScript shared core reusing `pn_*` `localStorage` keys with `Uint32Array` LCS diff, bounded LRU SVG cache, debounced saver with `flush()`, and split AI runtime (`runtime.ts`, `webgpu-capture.ts`, `openai-compat.ts`), plus 5 unit test suites and `docs/react/pretty-notes-react-001.md`. Why: lays a tested, zero-cross-import foundation alongside the untouched vanilla app before building the React UI.
+
 ## 2026-12-24
 
 - Pretty notes (sample presets): Updated `pretty-notes/samples/presets.json` with 14 total sample presets (the 4 existing plus 10 new presets covering bilingual notes, voice memos, Sprints, math labs, tables, and Mermaid galleries) and verified all unit tests and builds. Why: expands test coverage and sample variety for formatting and layout views.

@@ -12,6 +12,7 @@
     ],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "isolatedModules": true,
     "moduleDetection": "force",
     "allowJs": true,
@@ -19,11 +20,21 @@
     "paths": {
       "@/*": [
         "./pretty-notes/*"
+      ],
+      "@pnr/*": [
+        "./pretty-notes-react/src/*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["pretty-notes/**/*.js", "pretty-notes/**/*.ts", "vite.config.ts"],
+  "include": [
+    "pretty-notes/**/*.js",
+    "pretty-notes/**/*.ts",
+    "pretty-notes-react/src/**/*.ts",
+    "pretty-notes-react/src/**/*.tsx",
+    "pretty-notes-react/tests/**/*.ts",
+    "vite.config.ts"
+  ],
   "exclude": ["dist"]
 }

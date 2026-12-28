@@ -1,0 +1,250 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Source Sans 3", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Literata", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-canvas: var(--pnr-bg);
+  --color-rail: var(--pnr-rail);
+  --color-panel: var(--pnr-panel);
+  --color-panel-alt: var(--pnr-panel2);
+  --color-panel-hover: var(--pnr-panel-hover);
+  --color-ink: var(--pnr-ink);
+  --color-muted: var(--pnr-dim);
+  --color-line: var(--pnr-line);
+  --color-line-strong: var(--pnr-line-strong);
+  --color-accent: var(--pnr-accent);
+  --color-accent-soft: var(--pnr-accent-soft);
+  --color-accent-ink: var(--pnr-on);
+
+  --color-fix: var(--pnr-fix);
+  --color-del: var(--pnr-del);
+  --color-mod: var(--pnr-mod);
+  --color-ok: var(--pnr-ok);
+  --color-ok-soft: var(--pnr-ok-soft);
+  --color-warn: var(--pnr-warn);
+  --color-warn-soft: var(--pnr-warn-soft);
+  --color-err: var(--pnr-err);
+  --color-err-soft: var(--pnr-err-soft);
+}
+
+:root {
+  color-scheme: light dark;
+
+  --pnr-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --pnr-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --pnr-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Paper Palette (default) */
+  --pnr-bg: light-dark(#f6f4ef, #141413);
+  --pnr-rail: light-dark(#efece4, #191917);
+  --pnr-panel: light-dark(#ffffff, #1d1d1b);
+  --pnr-panel2: light-dark(#f3f0e8, #242421);
+  --pnr-panel-hover: light-dark(#e9e4d8, #2b2b27);
+  --pnr-ink: light-dark(#1a1917, #eae7df);
+  --pnr-dim: light-dark(#615e57, #9c978c);
+  --pnr-line: light-dark(#ded8cb, #2f2e2a);
+  --pnr-line-strong: light-dark(#c7bfae, #413f39);
+  --pnr-accent: light-dark(#244cd2, #7898ff);
+  --pnr-accent-soft: light-dark(#e9eeff, #212a45);
+  --pnr-on: light-dark(#ffffff, #101420);
+
+  /* Semantic feedback */
+  --pnr-fix: light-dark(#f8e4a8, #574518);
+  --pnr-del: light-dark(#fad8d8, #59252c);
+  --pnr-mod: light-dark(#ccf0e4, #1b473b);
+  --pnr-ok: light-dark(#146c43, #6dd39e);
+  --pnr-ok-soft: light-dark(#e7f6ee, #162c22);
+  --pnr-warn: light-dark(#9a5b13, #f3be6d);
+  --pnr-warn-soft: light-dark(#fdf3e4, #2f2516);
+  --pnr-err: light-dark(#b42318, #fda29b);
+  --pnr-err-soft: light-dark(#fdecec, #331919);
+
+  /* Layout & typography */
+  --space-chrome: 10px;
+  --space-panel: 20px;
+  --control-h: 32px;
+  --measure: 72ch;
+  --editor-size: 15px;
+  --editor-font: var(--font-mono);
+  --preview-font: var(--font-sans);
+
+  /* Flat frosted glass fills (no gradients, literal blur for Safari compatibility) */
+  --glass-bg: light-dark(
+    color-mix(in oklab, var(--pnr-panel) 62%, transparent),
+    color-mix(in oklab, var(--pnr-panel2) 58%, transparent)
+  );
+  --glass-bar-bg: light-dark(
+    color-mix(in oklab, var(--pnr-bg) 78%, transparent),
+    color-mix(in oklab, var(--pnr-bg) 76%, transparent)
+  );
+  --glass-panel-bg: light-dark(
+    color-mix(in oklab, var(--pnr-panel) 92%, transparent),
+    color-mix(in oklab, var(--pnr-panel) 90%, transparent)
+  );
+  --glass-side-bg: light-dark(
+    color-mix(in oklab, var(--pnr-rail) 88%, transparent),
+    color-mix(in oklab, var(--pnr-rail) 88%, transparent)
+  );
+  --glass-border: light-dark(
+    color-mix(in oklab, var(--pnr-ink) 11%, transparent),
+    rgba(255, 255, 255, 0.1)
+  );
+  --glass-shadow:
+    0 8px 24px -6px light-dark(rgba(26, 25, 23, 0.12), rgba(0, 0, 0, 0.48)),
+    0 2px 6px light-dark(rgba(26, 25, 23, 0.05), rgba(0, 0, 0, 0.28)),
+    inset 0 0.5px 0 light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.12));
+  --glass-panel-shadow:
+    0 16px 40px -10px light-dark(rgba(26, 25, 23, 0.14), rgba(0, 0, 0, 0.56)),
+    0 4px 12px light-dark(rgba(26, 25, 23, 0.05), rgba(0, 0, 0, 0.3));
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+:root[data-palette="slate"] {
+  --pnr-bg: light-dark(#f3f5f8, #0d1219);
+  --pnr-rail: light-dark(#ebeef3, #111822);
+  --pnr-panel: light-dark(#ffffff, #161f2b);
+  --pnr-panel2: light-dark(#f4f6fa, #1c2736);
+  --pnr-panel-hover: light-dark(#e5e9f2, #233042);
+  --pnr-ink: light-dark(#151e29, #e4ebf2);
+  --pnr-dim: light-dark(#5b6878, #8c9bb0);
+  --pnr-line: light-dark(#d4dbe6, #273344);
+  --pnr-line-strong: light-dark(#b8c3d4, #384960);
+  --pnr-accent: light-dark(#2454e8, #7b9cff);
+  --pnr-accent-soft: light-dark(#e8efff, #1d2a47);
+  --pnr-on: light-dark(#ffffff, #0d1219);
+}
+
+:root[data-palette="contrast"] {
+  --pnr-bg: light-dark(#ffffff, #090b0f);
+  --pnr-rail: light-dark(#f5f6f8, #0f131a);
+  --pnr-panel: light-dark(#ffffff, #12161f);
+  --pnr-panel2: light-dark(#f0f2f5, #181d29);
+  --pnr-panel-hover: light-dark(#e4e7ec, #212838);
+  --pnr-ink: light-dark(#0a0c10, #f5f7fa);
+  --pnr-dim: light-dark(#434b57, #a8b2c2);
+  --pnr-line: light-dark(#c5ccd6, #323c4d);
+  --pnr-line-strong: light-dark(#8b95a5, #52617a);
+  --pnr-accent: light-dark(#1742c6, #87a6ff);
+  --pnr-accent-soft: light-dark(#e4ecff, #1b2848);
+  --pnr-on: light-dark(#ffffff, #090b0f);
+}
+
+:root[data-editor-font="sans"] { --editor-font: var(--font-sans); }
+:root[data-editor-font="serif"] { --editor-font: var(--font-serif); }
+:root[data-preview-font="serif"] { --preview-font: var(--font-serif); }
+:root[data-measure="65ch"] { --measure: 65ch; }
+:root[data-measure="full"] { --measure: 100%; }
+
+:root[data-density="compact"] {
+  --space-chrome: 6px;
+  --space-panel: 14px;
+  --control-h: 28px;
+}
+
+:root[data-density="spacious"] {
+  --space-chrome: 14px;
+  --space-panel: 28px;
+  --control-h: 36px;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass-bg: var(--pnr-panel);
+    --glass-bar-bg: var(--pnr-panel);
+    --glass-panel-bg: var(--pnr-panel);
+    --glass-side-bg: var(--pnr-panel);
+  }
+}
+
+:root[data-transparency="solid"] {
+  --glass-bg: var(--pnr-panel);
+  --glass-bar-bg: var(--pnr-panel);
+  --glass-panel-bg: var(--pnr-panel);
+  --glass-side-bg: var(--pnr-panel);
+}
+
+@layer base {
+  html {
+    background-color: var(--pnr-bg);
+    color: var(--pnr-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--pnr-bg);
+    color: var(--pnr-ink);
+    overscroll-behavior: none;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--pnr-accent-soft);
+    color: var(--pnr-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--pnr-accent);
+    outline-offset: 2px;
+  }
+}
+
+.pnr-glass-island {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.pnr-glass-panel {
+  background: var(--glass-panel-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-panel-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+:root[data-transparency="solid"] .pnr-glass-island,
+:root[data-transparency="solid"] .pnr-glass-panel {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .pnr-glass-island,
+  .pnr-glass-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] ::view-transition-group(*),
+:root[data-motion="reduced"] ::view-transition-old(*),
+:root[data-motion="reduced"] ::view-transition-new(*) {
+  animation: none;
+}

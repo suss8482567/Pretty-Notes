@@ -1,4 +1,4 @@
-Last updated: 2026-12-22
+Last updated: 2026-12-28
 
 # AGENTS.md
 
@@ -40,7 +40,8 @@ All notes, templates, provider configurations, appearance preferences, and notif
 │   ├── ui/motion-and-transitions-001.md
 │   ├── ui/design-and-components-001.md
 │   ├── templates/layouts-001.md
-│   └── data/storage-and-settings-001.md
+│   ├── data/storage-and-settings-001.md
+│   └── react/pretty-notes-react-001.md
 ├── .agents/skills/             # Installed frontend skills
 ├── root/                       # Workspace Hub & Global Settings UI
 │   ├── launcher.js             # Hub tabs, app cards, global settings forms
@@ -59,6 +60,10 @@ All notes, templates, provider configurations, appearance preferences, and notif
     ├── layouts/                # Six subject layout JSON configs (desktop only)
     ├── styles/                 # layout.css + components.css + layout-grid.css + mobile-islands.css
     └── tests/                  # Unit tests for pure editor, layout, and UI helpers
+└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (scaffold + core)
+    ├── tsconfig.json           # Strict TS config for the React rewrite
+    ├── src/core/               # Isolated TS core (reuses pn_* keys, zero vanilla imports)
+    └── tests/                  # Unit tests for the React core modules
 ```
 
 ---
@@ -74,6 +79,7 @@ Read the matching doc before changing a feature. Keep detailed facts in `docs/`,
 - **Motion & transitions**: View Transitions, CSS `@starting-style`, WAAPI height/row/checkbox animations, swipe settles, and reduced motion. See [docs/ui/motion-and-transitions-001.md](docs/ui/motion-and-transitions-001.md).
 - **Design & components**: palettes, typography, icons, flattened chrome, mobile action island and formatting dock, shared controls, and dialogs. See [docs/ui/design-and-components-001.md](docs/ui/design-and-components-001.md).
 - **Storage & settings**: `localStorage` keys, note persistence, appearance sync, notification prefs, and storage inspector. See [docs/data/storage-and-settings-001.md](docs/data/storage-and-settings-001.md).
+- **Pretty notes React (scaffold & core)**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app, bundled `marked`/`dompurify`/`mermaid`, dynamic `@huggingface/transformers`, and core test suites. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
 
 ---
 
@@ -117,8 +123,8 @@ Keep files small, focused, and easy to migrate to React without rewriting busine
 
 - **Start development server (port 3000)**: `npm run dev`
 - **Production build**: `npm run build`
-- **Type-check**: `npm run lint` (`tsc --noEmit`)
+- **Type-check**: `npm run lint` (`tsc --noEmit`) and `npx tsc -p pretty-notes-react/tsconfig.json --noEmit`
 - **Run unit tests**:
   ```bash
-  npx tsx --test pretty-notes/tests/*.test.ts shared/tests/*.test.ts
+  npx tsx --test pretty-notes-react/tests/*.test.ts pretty-notes/tests/*.test.ts shared/tests/*.test.ts
   ```

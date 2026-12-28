@@ -1,4 +1,4 @@
-Last updated: 2026-12-20
+Last updated: 2026-12-28
 
 # Pretty notes
 
@@ -51,8 +51,9 @@ If no local model is available, connect an external provider in Global Settings.
 
 - `index.html`, `root/` — workspace apps page and Global Settings.
 - `pretty-notes/` — the notes app: editor logic, styles, and tests.
+- `pretty-notes-react/` — standalone React 19, TypeScript, and Tailwind v4 rewrite (scaffold and shared core ready; UI pending).
 - `shared/` — shared AI runtime, storage, theme, notifications, icons, and styles.
 - `docs/` — detailed notes on how features work (written for agents and maintainers).
 - `AGENTS.md` — short guide for agents. `CHANGELOG.md` — dated list of notable changes.
 
-Built with vanilla JavaScript, CSS, and HTML on Vite. Markdown, sanitizing, and Mermaid render in the browser from CDN modules.
+The vanilla app uses JavaScript, CSS, and HTML on Vite with CDN modules for Markdown, sanitizing, and Mermaid. The side-by-side React rewrite bundles `marked`, `dompurify`, and `mermaid` while keeping `@huggingface/transformers` dynamically loaded.

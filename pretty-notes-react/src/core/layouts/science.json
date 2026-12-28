@@ -1,0 +1,99 @@
+{
+  "id": "science",
+  "name": "Science",
+  "description": "Cornell-style science notes with methods, key terms, equations, main notes, and a summary.",
+  "columns": 3,
+  "boxes": [
+    {
+      "id": "title",
+      "name": "Title",
+      "col": 1,
+      "row": 1,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["title", "topic"],
+        "headings": ["Title", "Topic"],
+        "firstH1": true
+      }
+    },
+    {
+      "id": "date",
+      "name": "Date",
+      "col": 3,
+      "row": 1,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headerLabels": ["date"],
+        "headings": ["Date"]
+      }
+    },
+    {
+      "id": "methods",
+      "name": "Methods",
+      "col": 1,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Methods", "Method", "Procedure", "Materials and Methods"]
+      }
+    },
+    {
+      "id": "key-terms",
+      "name": "Key Terms",
+      "col": 2,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Key Terms", "Terms", "Vocabulary", "Definitions"]
+      }
+    },
+    {
+      "id": "equations",
+      "name": "Equations",
+      "col": 3,
+      "row": 2,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Equations", "Equation", "Formulas", "Formula"]
+      }
+    },
+    {
+      "id": "main-notes",
+      "name": "Main Notes",
+      "col": 1,
+      "row": 3,
+      "colSpan": 2,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Main Notes", "Notes", "Lecture Notes", "Observations", "Results"]
+      }
+    },
+    {
+      "id": "summary",
+      "name": "Summary",
+      "col": 3,
+      "row": 3,
+      "colSpan": 1,
+      "rowSpan": 1,
+      "match": {
+        "headings": ["Summary", "Conclusion", "Takeaways"]
+      }
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "col": 1,
+      "row": 4,
+      "colSpan": 3,
+      "rowSpan": 1,
+      "match": {
+        "fallback": true
+      }
+    }
+  ]
+}
