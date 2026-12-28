@@ -1,25 +1,46 @@
+import { useEffect, useState } from "react";
+import { AiProvider, AppearanceProvider, NotesProvider, NotificationsProvider } from "./state/index.ts";
+import { DesktopShell } from "./components/DesktopShell.tsx";
+import { MobileNotice } from "./components/MobileNotice.tsx";
+import { ToastViewport } from "./components/ToastViewport.tsx";
+
+const MOBILE_QUERY = "(max-width: 820px)";
+
+function readIsMobile(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia(MOBILE_QUERY).matches;
+}
+
+function AppShell() {
+  const [isMobile, setIsMobile] = useState<boolean>(() => readIsMobile());
+
+  useEffect(() => {
+    const mq = window.matchMedia?.(MOBILE_QUERY);
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  return (
+    <>
+      {isMobile ? <MobileNotice /> : <DesktopShell />}
+      <ToastViewport />
+    </>
+  );
+}
+
 export function App() {
   return (
-    <main className="min-h-dvh bg-canvas text-ink flex flex-col items-center justify-center px-6 py-12">
-      <div className="w-full max-w-xl p-6 rounded-xl border border-line bg-panel">
-        <h1 className="font-serif text-2xl font-semibold tracking-tight text-balance">
-          Pretty notes React
-        </h1>
-        <p className="mt-2 text-sm text-muted leading-relaxed">
-          Scaffold and standalone shared core are ready for review. The workspace UI, editors, layouts, and integrated settings will be built next.
-        </p>
-        <p className="mt-4 text-xs text-muted tabular-nums">
-          Storage schema: pn_* · Bundles: marked, dompurify, mermaid · Dynamic: @huggingface/transformers
-        </p>
-        <div className="mt-6 flex items-center gap-4 text-sm">
-          <a href="../" className="text-accent hover:underline underline-offset-4">
-            Workspace launcher
-          </a>
-          <a href="../pretty-notes/" className="text-muted hover:text-ink hover:underline underline-offset-4">
-            Vanilla Pretty notes
-          </a>
-        </div>
-      </div>
-    </main>
+    <AppearanceProvider>
+      <NotificationsProvider>
+        <NotesProvider>
+          <AiProvider>
+            <AppShell />
+          </AiProvider>
+        </NotesProvider>
+      </NotificationsProvider>
+    </AppearanceProvider>
   );
 }

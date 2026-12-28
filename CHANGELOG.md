@@ -4,6 +4,7 @@ Newest entries first. One short line per notable change: what changed and why it
 
 ## 2026-12-28
 
+- Pretty notes React (state layer & desktop shell): Added typed React stores (`notes`, `appearance`, `notifications`, `ai`), desktop shell (`> 820px`) with collapsible library rail (search, duplicate, export, delete with **Undo Delete**, samples modal), aligned `60px`/`44px`/`56px` chrome, click-to-edit block editor with interactive checkboxes, Mermaid SVG rendering, formatting toolbar, slash menu, toast viewport, and simple mobile notice (`<= 820px`), plus `state-helpers.test.ts`; removed stray root `bun.lock`. Why: delivers a working, isolated desktop Markdown workspace synced to `pn_appearance` and `pn_*` keys before building AI review, visual editors, settings, and mobile.
 - Pretty notes React (scaffold & core): Added isolated `pretty-notes-react/` (React 19, TypeScript, Tailwind CSS v4, Vite entry `prettyNotesReact`, strict `tsconfig.json`), bundled `marked`/`dompurify`/`mermaid` while keeping `@huggingface/transformers` dynamic, ported the modular TypeScript shared core reusing `pn_*` `localStorage` keys with `Uint32Array` LCS diff, bounded LRU SVG cache, debounced saver with `flush()`, and split AI runtime (`runtime.ts`, `webgpu-capture.ts`, `openai-compat.ts`), plus 5 unit test suites and `docs/react/pretty-notes-react-001.md`. Why: lays a tested, zero-cross-import foundation alongside the untouched vanilla app before building the React UI.
 
 ## 2026-12-24

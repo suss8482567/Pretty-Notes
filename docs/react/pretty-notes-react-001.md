@@ -35,24 +35,49 @@ All modules stay under the 500-line ceiling (targeting under 350 lines) and sepa
 - **Debounced storage saver with explicit `flush()`** (`storage/adapter.ts`).
 - **Modular AI runtime** split across `runtime.ts` (classifier, WebGPU model loader, routing, runner selection), `webgpu-capture.ts` (`shader-f16` cache, retry helper, diagnostics capture), and `openai-compat.ts` (abort helpers and OpenAI-compatible client with 3-iteration retry loop).
 
+## State Layer (`pretty-notes-react/src/state/`)
+
+Four typed React Context providers reuse the existing `pn_*` `localStorage` keys with zero imports from `pretty-notes/` or `shared/`:
+
+- `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen) and listens to `storage` / `pageshow`.
+- `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
+- `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes`, `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, duplicate, export, delete with **Undo Delete**, and sample presets.
+- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, and tracks AI task cancellation/progress and Diff Review state for the upcoming AI UI.
+- `note-helpers.ts` — pure helpers for note filtering, safe `.md` export filenames, note stepping, and toolbar syntax wrapping/unwrapping.
+
+## Desktop Shell (`pretty-notes-react/src/components/`)
+
+For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on narrower screens):
+
+- `DesktopShell.tsx` — composes the workspace with `Ctrl/Cmd+\` (toggle rail), `Ctrl/Cmd+K` (focus search), and `Alt+ArrowUp/Down` (step notes).
+- `NotesRail.tsx` — collapsible flat glass library rail with search, note rows (inline Duplicate/Export/Delete), empty search state, and footer links (`Workspace`, `Vanilla`).
+- `TopBar.tsx` — aligned `60px` (density-aware) header with sidebar toggle, click-to-rename note title, unboxed `words · min read · updated` metadata, **Samples**, **Duplicate**, **Export**, **Delete**, and light/dark toggle.
+- `FormattingToolbar.tsx` — aligned `44px` grouped Markdown toolbar with `pointerdown` focus preservation, roving arrow focus, and **Done** while editing.
+- `BlockEditor.tsx` & `MarkdownBlockView.tsx` — click-to-edit lossless Markdown block editor with direct task-checkbox toggling, list Enter/Backspace/Tab shortcuts, scrollable tables, safe Mermaid SVG rendering + **Download SVG**, and outside-click/Escape commit.
+- `SlashMenu.tsx` — flat frosted-glass command popover positioned near the active textarea with live filtering, recent ranking, and keyboard navigation.
+- `SampleNotesDialog.tsx` — native `<dialog>` gallery with downward-fading previews and **Open in new note** toggle.
+- `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
+- `icons.tsx` — standalone monochrome 24×24 SVG icon component.
+
 ## Styling Scaffold
 
-`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, and flat frosted-glass utilities (no nested boxes, no harsh sheen gradients).
+`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, flat frosted-glass utilities, density-aware desktop chrome heights, and `.pnr-prose` editorial Markdown styles (no nested boxes, no thick left accent borders).
 
 ## Unit Tests
 
-Five test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
+Six test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
 
 - `storage-and-prefs.test.ts`
 - `ai-core.test.ts`
 - `diff-and-selection.test.ts`
 - `editor-and-mermaid.test.ts`
 - `layouts-and-motion.test.ts`
+- `state-helpers.test.ts`
 
 ## Remaining Work (Next Milestones)
 
-- Typed React Context stores for appearance, notifications/toasts, settings/AI backends, and notes/templates.
-- Desktop and mobile UI shells and editors (block editor, continuous rich editor, formatting toolbars, slash menu).
-- Shared Table Editor, Mermaid visual builders, Subject Layout Grid, Diff Review viewer, Selection Toolbox, dialogs, bottom sheets, mobile islands, motion wiring, and integrated Settings view.
-- Minimal **Pretty notes React** launcher card in `root/`.
-- Real-browser verification and cleanup of the dated implementation plan file once the rewrite is complete.
+- AI action bar, streaming runner wiring, Diff Review panel, and Selection Toolbox.
+- Shared Table Editor, Mermaid visual builders, Subject Layout Grid, and Templates dialog.
+- Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
+- Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`).
+- Minimal **Pretty notes React** launcher card in `root/` and deleting the dated implementation plan file once complete.

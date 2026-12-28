@@ -60,10 +60,12 @@ All notes, templates, provider configurations, appearance preferences, and notif
     ├── layouts/                # Six subject layout JSON configs (desktop only)
     ├── styles/                 # layout.css + components.css + layout-grid.css + mobile-islands.css
     └── tests/                  # Unit tests for pure editor, layout, and UI helpers
-└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (scaffold + core)
+└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (core + stores + desktop shell)
     ├── tsconfig.json           # Strict TS config for the React rewrite
     ├── src/core/               # Isolated TS core (reuses pn_* keys, zero vanilla imports)
-    └── tests/                  # Unit tests for the React core modules
+    ├── src/state/              # Typed React Context stores (notes, appearance, notifications, ai)
+    ├── src/components/         # Desktop shell, rail, topbar, block editor, toolbar, slash menu, samples, toasts
+    └── tests/                  # Unit tests for the React core and state helpers
 ```
 
 ---
@@ -79,7 +81,7 @@ Read the matching doc before changing a feature. Keep detailed facts in `docs/`,
 - **Motion & transitions**: View Transitions, CSS `@starting-style`, WAAPI height/row/checkbox animations, swipe settles, and reduced motion. See [docs/ui/motion-and-transitions-001.md](docs/ui/motion-and-transitions-001.md).
 - **Design & components**: palettes, typography, icons, flattened chrome, mobile action island and formatting dock, shared controls, and dialogs. See [docs/ui/design-and-components-001.md](docs/ui/design-and-components-001.md).
 - **Storage & settings**: `localStorage` keys, note persistence, appearance sync, notification prefs, and storage inspector. See [docs/data/storage-and-settings-001.md](docs/data/storage-and-settings-001.md).
-- **Pretty notes React (scaffold & core)**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app, bundled `marked`/`dompurify`/`mermaid`, dynamic `@huggingface/transformers`, and core test suites. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
+- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, and desktop shell (`> 820px`) are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
 
 ---
 
