@@ -75,7 +75,7 @@ export function DesktopShell() {
   );
 
   const handleRunAi = useCallback(
-    (action: AiActionId, explicitScope?: SelectionScope | null, extraParam?: string) => {
+    (action: AiActionId, explicitScope?: SelectionScope | null, extraParam?: string, explicitBody?: string) => {
       const scopeCandidate =
         explicitScope !== undefined
           ? explicitScope
@@ -84,11 +84,11 @@ export function DesktopShell() {
             : null;
       const effectiveScope = SELECTION_SCOPED_ACTIONS.has(action) ? scopeCandidate : null;
       setSelectionMenu(CLOSED_SELECTION_MENU);
-      editorRef.current?.commit();
+      const freshBody = explicitBody !== undefined ? explicitBody : (editorRef.current?.commit() ?? activeNote.body);
       void runAiAction({
         action,
         noteId: activeNote.id,
-        noteBody: activeNote.body,
+        noteBody: freshBody,
         extraParam,
         scope: effectiveScope
       });
@@ -232,7 +232,7 @@ export function DesktopShell() {
             ref={editorRef}
             onOpenSamples={() => setSamplesOpen(true)}
             onEditingChange={setIsEditingBlock}
-            onRunAiAction={(action, scope) => handleRunAi(action, scope)}
+            onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
             onSelectionScopeChange={setSelectionScope}
           />
         )}

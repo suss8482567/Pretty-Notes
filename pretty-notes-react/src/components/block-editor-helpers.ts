@@ -1,4 +1,4 @@
-import { buildBlocksFromTokens, splitFallbackBlocks } from "../core/editor/markdown-blocks.ts";
+import { buildBlocksFromTokens, replaceBlockRaw, splitFallbackBlocks } from "../core/editor/markdown-blocks.ts";
 import type { MarkdownBlock } from "../core/editor/markdown-blocks.ts";
 import { tokenizeMarkdown } from "../core/editor/preview.ts";
 import type { SlashCommand } from "../core/editor/slash-commands.ts";
@@ -60,4 +60,57 @@ export function computeSlashPosition(textarea: HTMLTextAreaElement): { top: numb
       ? rect.top - menuH - 6
       : Math.max(12, Math.min(preferBelow, vh - menuH - 12));
   return { top, left };
+}
+
+export function computeNextBodyForEdit(
+  edit: ActiveEdit,
+  cleanedValue: string,
+  blocks: readonly MarkdownBlock[],
+  currentBody: string
+): string {
+  if (edit.mode === "block") {
+    return replaceBlockRaw(blocks, edit.index, cleanedValue);
+  }
+  if (edit.mode === "append") {
+    const trimmed = cleanedValue.trimEnd();
+    if (!trimmed) return currentBody;
+    const base = currentBody.trimEnd();
+    return base ? `${base}\n\n${trimmed}\n` : `${trimmed}\n`;
+  }
+  return cleanedValue;
+}
+
+export function computeTextareaSelectionOffsets(
+  edit: ActiveEdit,
+  blocks: readonly MarkdownBlock[],
+  currentBody: string,
+  selStart: number,
+  selEnd: number
+): { sourceStart: number; sourceEnd: number; blockStart: number | null; blockRaw: string | null } {
+  if (edit.mode === "block") {
+    let blockStart = 0;
+    for (let i = 0; i < edit.index; i++) blockStart += blocks[i]?.raw.length ?? 0;
+    return {
+      sourceStart: blockStart + selStart,
+      sourceEnd: blockStart + selEnd,
+      blockStart,
+      blockRaw: blocks[edit.index]?.raw ?? null
+    };
+  }
+  if (edit.mode === "append") {
+    const base = currentBody.trimEnd();
+    const sepLen = base ? base.length + 2 : 0;
+    return {
+      sourceStart: sepLen + selStart,
+      sourceEnd: sepLen + selEnd,
+      blockStart: null,
+      blockRaw: null
+    };
+  }
+  return {
+    sourceStart: selStart,
+    sourceEnd: selEnd,
+    blockStart: null,
+    blockRaw: null
+  };
 }

@@ -29,6 +29,8 @@ export function AiActionBar({
   const [canScrollRight, setCanScrollRight] = useState(false);
   const polishBtnRef = useRef<HTMLButtonElement>(null);
   const polishMenuRef = useRef<HTMLDivElement>(null);
+  const polishItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const pendingFocusIndexRef = useRef<number | null>(0);
   const stripRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -74,6 +76,11 @@ export function AiActionBar({
 
   useEffect(() => {
     if (!polishOpen) return;
+    const focusIdx = pendingFocusIndexRef.current ?? 0;
+    pendingFocusIndexRef.current = 0;
+    const raf = requestAnimationFrame(() => {
+      polishItemRefs.current[focusIdx]?.focus();
+    });
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (polishBtnRef.current?.contains(target) || polishMenuRef.current?.contains(target)) {
@@ -83,13 +90,32 @@ export function AiActionBar({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.preventDefault();
         setPolishOpen(false);
         polishBtnRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab") {
+        setPolishOpen(false);
+        return;
+      }
+      const items = polishItemRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+      if (!items.length) return;
+      const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      let nextIdx = -1;
+      if (e.key === "ArrowDown") nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % items.length;
+      else if (e.key === "ArrowUp") nextIdx = currentIdx < 0 ? items.length - 1 : (currentIdx - 1 + items.length) % items.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = items.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        items[nextIdx]?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
@@ -163,7 +189,17 @@ export function AiActionBar({
               type="button"
               aria-haspopup="menu"
               aria-expanded={polishOpen}
-              onClick={() => setPolishOpen(v => !v)}
+              onClick={() => {
+                pendingFocusIndexRef.current = 0;
+                setPolishOpen(v => !v);
+              }}
+              onKeyDown={e => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  pendingFocusIndexRef.current = e.key === "ArrowUp" ? POLISH_TONES.length - 1 : 0;
+                  setPolishOpen(true);
+                }
+              }}
               className="h-[var(--control-h)] px-2.5 inline-flex items-center gap-1 rounded-lg text-[13px] font-medium text-ink hover:bg-panel-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Icon name="wand" className="w-3.5 h-3.5 text-muted" />
@@ -181,16 +217,19 @@ export function AiActionBar({
                   style={{ left: menuPos.left, bottom: menuPos.bottom }}
                   className="pnr-glass-panel fixed w-60 rounded-xl p-1.5 z-50"
                 >
-                  {POLISH_TONES.map(tone => (
+                  {POLISH_TONES.map((tone, idx) => (
                     <button
                       key={tone.id}
+                      ref={el => {
+                        polishItemRefs.current[idx] = el;
+                      }}
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setPolishOpen(false);
                         onRunAction(tone.id);
                       }}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-panel-hover transition-colors flex flex-col gap-0.5 cursor-pointer"
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-panel-hover focus:bg-panel-hover focus:outline-none transition-colors flex flex-col gap-0.5 cursor-pointer"
                     >
                       <span className="text-[13px] font-medium text-ink leading-snug">
                         {tone.label}

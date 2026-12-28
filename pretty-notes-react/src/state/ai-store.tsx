@@ -14,12 +14,13 @@ import {
   ACTION_LABELS,
   buildDiffReviewViewModel,
   DIFF_REVIEW_ACTIONS,
+  mergeAutoCleanupChoices,
+  resolveReviewAcceptBody,
   toggleRunModelDraft,
   updateRunFlagChoice
 } from "../core/ai/prompts.ts";
 import type { AiActionId, DiffReviewViewModel } from "../core/ai/prompts.ts";
 import { formatAiError, getBackendDisplayLabel, getErrorDebugDetails } from "../core/ai/runtime.ts";
-import { applySelectionReplacement } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { INITIAL_REVIEW, INITIAL_TASK, runLayaAutoCleanup } from "./ai-diff-actions.ts";
 import type { AiTaskState, DiffReviewState } from "./ai-diff-actions.ts";
@@ -82,6 +83,8 @@ export function AiProvider({ children }: { children: ReactNode }) {
 
   const abortRef = useRef<AbortController | null>(null);
   const requestIdRef = useRef(0);
+  const autoCleanRunIdRef = useRef(0);
+  const userTouchedFlagsRef = useRef<Set<string>>(new Set());
   const activeNoteIdRef = useRef(activeNoteId);
   activeNoteIdRef.current = activeNoteId;
   const notesRef = useRef(notes);
@@ -108,11 +111,15 @@ export function AiProvider({ children }: { children: ReactNode }) {
     if (review.isReviewing && review.reviewNoteId && review.reviewNoteId !== activeNoteId) {
       setReview(prev => ({
         ...INITIAL_REVIEW,
+        keepCase: prev.keepCase,
         lastUndoNoteId: prev.lastUndoNoteId,
         lastUndoText: prev.lastUndoText
       }));
     }
-  }, [activeNoteId, review.isReviewing, review.reviewNoteId]);
+    if (resultPanel.open && resultPanel.noteId && resultPanel.noteId !== activeNoteId) {
+      setResultPanel(INITIAL_RESULT_PANEL);
+    }
+  }, [activeNoteId, resultPanel.noteId, resultPanel.open, review.isReviewing, review.reviewNoteId]);
 
   const setSelectedBackend = useCallback((backend: string) => {
     const clean = backend.trim() || "auto";
@@ -149,14 +156,24 @@ export function AiProvider({ children }: { children: ReactNode }) {
     abortRef.current = null;
     requestIdRef.current += 1;
     setTask(INITIAL_TASK);
-    setResultPanel(prev => (prev.streaming ? { ...prev, streaming: false } : prev));
+    setResultPanel(prev => (prev.streaming ? INITIAL_RESULT_PANEL : prev));
+  }, []);
+
+  const openSettings = useCallback(() => {
+    window.location.href = "../#settings";
   }, []);
 
   const applyWithUndo = useCallback(
-    (targetId: string, prevBody: string, nextBody: string, message: string) => {
+    (targetId: string, prevBody: string, nextBody: string, title: string, message: string) => {
       updateNoteBody(targetId, nextBody, { immediate: true });
-      setReview({ ...INITIAL_REVIEW, lastUndoNoteId: targetId, lastUndoText: prevBody });
+      setReview(prev => ({
+        ...INITIAL_REVIEW,
+        keepCase: prev.keepCase,
+        lastUndoNoteId: targetId,
+        lastUndoText: prevBody
+      }));
       notify({
+        title,
         message,
         level: "success",
         action: {
@@ -165,7 +182,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
             updateNoteBody(targetId, prevBody, { immediate: true });
             selectNote(targetId);
             setReview(prev => ({ ...prev, lastUndoNoteId: null, lastUndoText: null }));
-            notify({ message: "Restored previous note version.", level: "info" });
+            notify({ title: "Reverted edit", message: "Restored the note to its prior state.", level: "info" });
           }
         }
       });
@@ -200,9 +217,11 @@ export function AiProvider({ children }: { children: ReactNode }) {
             if (requestIdRef.current === reqId) setTask(prev => (prev.requestId === reqId ? { ...prev, status, progress } : prev));
           },
           onStreamText: accumulated => {
-            if (requestIdRef.current !== reqId) return;
+            if (requestIdRef.current !== reqId || controller.signal.aborted) return;
             setTask(prev => (prev.requestId === reqId ? { ...prev, streamingText: accumulated } : prev));
-            if (!isDiffAction) setResultPanel(prev => (prev.open && prev.noteId === targetNoteId ? { ...prev, raw: accumulated, streaming: true } : prev));
+            if (!isDiffAction && activeNoteIdRef.current === targetNoteId) {
+              setResultPanel({ open: true, noteId: targetNoteId, action, title: ACTION_LABELS[action], raw: accumulated, streaming: true });
+            }
           }
         });
         if (requestIdRef.current !== reqId) return;
@@ -210,27 +229,44 @@ export function AiProvider({ children }: { children: ReactNode }) {
         setTask(INITIAL_TASK);
 
         if (result.kind === "review") {
-          const openReview = () => setReview(prev => ({ ...prev, isReviewing: true, reviewNoteId: targetNoteId, reviewAction: result.action, reviewMode: result.reviewMode, prevText: targetBody, runs: result.runs, scope: result.scope, keepCase: result.action === "pretty", showAllFlags: false }));
+          const openReview = () =>
+            setReview(prev => ({
+              ...prev,
+              isReviewing: true,
+              reviewNoteId: targetNoteId,
+              reviewAction: result.action,
+              reviewMode: result.reviewMode,
+              prevText: targetBody,
+              runs: result.runs,
+              scope: result.scope,
+              showAllFlags: false
+            }));
           if (activeNoteIdRef.current === targetNoteId) openReview();
-          else notify({ message: `${ACTION_LABELS[result.action]} is ready to review.`, level: "info", action: { label: "Review changes", onClick: () => { selectNote(targetNoteId); openReview(); } } });
+          else notify({ title: "Changes ready", message: `${ACTION_LABELS[result.action]} is ready to review.`, level: "success", dedupeKey: `ai-done:${targetNoteId}`, action: { label: "Review changes", onClick: () => { selectNote(targetNoteId); openReview(); } } });
         } else {
           const openPanel = () => setResultPanel({ open: true, noteId: targetNoteId, action: result.action, title: result.title, raw: result.raw, streaming: false });
           if (activeNoteIdRef.current === targetNoteId) openPanel();
           else {
-            setResultPanel(prev => ({ ...prev, streaming: false }));
-            notify({ message: `${result.title} is ready.`, level: "info", action: { label: "View result", onClick: () => { selectNote(targetNoteId); openPanel(); } } });
+            setResultPanel(INITIAL_RESULT_PANEL);
+            notify({ title: `${result.title} ready`, message: `${result.title} is ready to view.`, level: "success", dedupeKey: `ai-result:${targetNoteId}`, action: { label: "View result", onClick: () => { selectNote(targetNoteId); openPanel(); } } });
           }
         }
       } catch (err) {
         if (requestIdRef.current !== reqId) return;
         abortRef.current = null;
         setTask(INITIAL_TASK);
-        if (!isDiffAction) setResultPanel(prev => (prev.streaming ? (prev.raw ? { ...prev, streaming: false } : INITIAL_RESULT_PANEL) : prev));
+        if (!isDiffAction) setResultPanel(prev => (prev.streaming ? INITIAL_RESULT_PANEL : prev));
         if ((err as { name?: string })?.name === "AbortError") return;
-        notify({ message: formatAiError(err), level: "error", title: "AI request failed", details: getErrorDebugDetails(err) ?? undefined });
+        notify({
+          message: formatAiError(err),
+          level: "error",
+          title: "AI unavailable",
+          details: getErrorDebugDetails(err) ?? undefined,
+          action: { label: "Open Settings", onClick: openSettings }
+        });
       }
     },
-    [activeNote.body, activeNote.id, notify, providers, selectNote, selectedBackend]
+    [activeNote.body, activeNote.id, notify, openSettings, providers, selectNote, selectedBackend]
   );
 
   const reviewView = useMemo<DiffReviewViewModel | null>(() => {
@@ -239,6 +275,9 @@ export function AiProvider({ children }: { children: ReactNode }) {
   }, [review.isReviewing, review.keepCase, review.reviewAction, review.reviewMode, review.runs, review.scope]);
 
   const setFlagChoice = useCallback((runIdx: number, flagIdx: number, choice: "orig" | "model") => {
+    if (autoCleanRunIdRef.current !== 0) {
+      userTouchedFlagsRef.current.add(`${runIdx}:${flagIdx}`);
+    }
     setReview(prev => ({ ...prev, runs: updateRunFlagChoice(prev.runs, runIdx, flagIdx, choice) }));
   }, []);
 
@@ -256,9 +295,12 @@ export function AiProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     abortRef.current = controller;
     const reqId = ++requestIdRef.current;
-    setTask({ busy: true, action: null, label: "Auto cleanup", status: "Loading decision model…", progress: null, noteId: current.reviewNoteId, streamingText: "", streamingReview: false, error: null, requestId: reqId });
+    const reviewNoteId = current.reviewNoteId;
+    autoCleanRunIdRef.current = reqId;
+    userTouchedFlagsRef.current = new Set();
+    setTask({ busy: true, action: null, label: "Auto cleanup", status: "Loading decision model…", progress: null, noteId: reviewNoteId, streamingText: "", streamingReview: false, error: null, requestId: reqId });
     try {
-      const { runs, count } = await runLayaAutoCleanup({
+      const { decisions, count } = await runLayaAutoCleanup({
         review: current,
         signal: controller.signal,
         onStatus: (status, progress) => {
@@ -268,18 +310,33 @@ export function AiProvider({ children }: { children: ReactNode }) {
       if (requestIdRef.current !== reqId) return;
       abortRef.current = null;
       setTask(INITIAL_TASK);
+      const touched = new Set(userTouchedFlagsRef.current);
       if (count > 0) {
-        setReview(prev => ({ ...prev, runs }));
-        notify({ message: `Reviewed ${count} change${count === 1 ? "" : "s"} with Auto cleanup.`, level: "success" });
+        setReview(prev => {
+          if (!prev.isReviewing || prev.reviewNoteId !== reviewNoteId) return prev;
+          return { ...prev, runs: mergeAutoCleanupChoices(prev.runs, decisions, touched) };
+        });
+        notify({ message: `Auto cleanup complete.`, level: "success" });
       }
     } catch (err) {
       if (requestIdRef.current !== reqId) return;
       abortRef.current = null;
       setTask(INITIAL_TASK);
       if ((err as { name?: string })?.name === "AbortError") return;
-      notify({ message: formatAiError(err), level: "error", title: "Auto cleanup unavailable", details: getErrorDebugDetails(err) ?? undefined });
+      notify({
+        message: formatAiError(err),
+        level: "error",
+        title: "Auto cleanup unavailable",
+        details: getErrorDebugDetails(err) ?? undefined,
+        action: { label: "Open Settings", onClick: openSettings }
+      });
+    } finally {
+      if (autoCleanRunIdRef.current === reqId) {
+        autoCleanRunIdRef.current = 0;
+        userTouchedFlagsRef.current.clear();
+      }
     }
-  }, [notify]);
+  }, [notify, openSettings]);
 
   const undoLastAiEdit = useCallback(() => {
     const { lastUndoNoteId, lastUndoText } = reviewRef.current;
@@ -293,12 +350,34 @@ export function AiProvider({ children }: { children: ReactNode }) {
   const acceptReview = useCallback(() => {
     const current = reviewRef.current;
     if (!current.isReviewing || !current.reviewNoteId) return;
+    const target = notesRef.current.find(n => n.id === current.reviewNoteId);
+    if (!target) {
+      setReview(prev => ({ ...INITIAL_REVIEW, keepCase: prev.keepCase, lastUndoNoteId: prev.lastUndoNoteId, lastUndoText: prev.lastUndoText }));
+      notify({ message: "This note is no longer available.", level: "warning" });
+      return;
+    }
     const vm = buildDiffReviewViewModel({ runs: current.runs, action: current.reviewAction, reviewMode: current.reviewMode, keepCase: current.keepCase, scopeWordCount: current.scope?.wordCount ?? 0 });
-    const nextBody = current.scope ? applySelectionReplacement(current.scope, vm.finalText) : vm.finalText;
-    applyWithUndo(current.reviewNoteId, current.prevText, nextBody, "Applied reviewed changes.");
-  }, [applyWithUndo]);
+    const resolved = resolveReviewAcceptBody(target.body, current.scope, vm.finalText);
+    if (!resolved.ok) {
+      notify({ title: "Selection changed", message: resolved.reason, level: "warning", dedupeKey: `ai-scope-stale:${target.id}` });
+      return;
+    }
+    const message = current.scope
+      ? "Selected text updated and rendered in your note."
+      : "Review accepted and rendered in your note.";
+    applyWithUndo(target.id, target.body, resolved.nextBody, "Formatting applied", message);
+  }, [applyWithUndo, notify]);
 
-  const discardReview = useCallback(() => setReview(prev => ({ ...INITIAL_REVIEW, lastUndoNoteId: prev.lastUndoNoteId, lastUndoText: prev.lastUndoText })), []);
+  const discardReview = useCallback(
+    () =>
+      setReview(prev => ({
+        ...INITIAL_REVIEW,
+        keepCase: prev.keepCase,
+        lastUndoNoteId: prev.lastUndoNoteId,
+        lastUndoText: prev.lastUndoText
+      })),
+    []
+  );
   const closeResultPanel = useCallback(() => setResultPanel(INITIAL_RESULT_PANEL), []);
 
   const insertResultIntoNote = useCallback(() => {
@@ -308,7 +387,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
     if (!target) return;
     const base = target.body.trimEnd();
     updateNoteBody(target.id, base ? `${base}\n\n${current.raw.trim()}\n` : `${current.raw.trim()}\n`, { immediate: true });
-    notify({ message: "Inserted AI output at the end of the note.", level: "success" });
+    notify({ title: "Appended to note", message: "Inserted AI output at the bottom of the note.", level: "success" });
   }, [notify, updateNoteBody]);
 
   const replaceNoteWithResult = useCallback(() => {
@@ -316,8 +395,17 @@ export function AiProvider({ children }: { children: ReactNode }) {
     if (!current.noteId || !current.raw.trim()) return;
     const target = notesRef.current.find(n => n.id === current.noteId);
     if (!target) return;
-    applyWithUndo(target.id, target.body, `${current.raw.trim()}\n`, "Replaced note with AI output.");
-  }, [applyWithUndo]);
+    const prevBody = target.body || "";
+    const nextBody = `${current.raw.trim()}\n`;
+    setResultPanel(INITIAL_RESULT_PANEL);
+    if (prevBody.trim()) {
+      applyWithUndo(target.id, prevBody, nextBody, "Note replaced", "Updated the note with AI output.");
+    } else {
+      updateNoteBody(target.id, nextBody, { immediate: true });
+      setReview(prev => ({ ...prev, lastUndoNoteId: null, lastUndoText: null }));
+      notify({ title: "Note replaced", message: "Updated the note with AI output.", level: "success" });
+    }
+  }, [applyWithUndo, notify, updateNoteBody]);
 
   const backendLabel = useMemo(() => getBackendDisplayLabel(selectedBackend, providers), [selectedBackend, providers]);
   const isAiAvailable = useMemo(() => {

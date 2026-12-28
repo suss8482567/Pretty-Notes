@@ -1,5 +1,5 @@
 import { buildDiffReviewViewModel } from "../core/ai/prompts.ts";
-import type { AiActionId } from "../core/ai/prompts.ts";
+import type { AiActionId, AutoCleanupDecision } from "../core/ai/prompts.ts";
 import { checkAborted, loadClassifier } from "../core/ai/runtime.ts";
 import { applyAutoCleanup } from "../core/diff/repair.ts";
 import type { DiffRun, ReviewMode } from "../core/diff/repair.ts";
@@ -53,7 +53,7 @@ export const INITIAL_REVIEW: DiffReviewState = {
   prevText: "",
   runs: [],
   scope: null,
-  keepCase: true,
+  keepCase: false,
   showAllFlags: false,
   lastUndoNoteId: null,
   lastUndoText: null
@@ -67,7 +67,7 @@ export async function runLayaAutoCleanup({
   review: DiffReviewState;
   signal: AbortSignal;
   onStatus: (status: string, progress: number | null) => void;
-}): Promise<{ runs: DiffRun[]; count: number }> {
+}): Promise<{ decisions: AutoCleanupDecision[]; count: number }> {
   const vm = buildDiffReviewViewModel({
     runs: review.runs,
     action: review.reviewAction,
@@ -76,7 +76,7 @@ export async function runLayaAutoCleanup({
     scopeWordCount: review.scope?.wordCount ?? 0
   });
   const allFlags = vm.results.flatMap(r => r.flags);
-  if (!allFlags.length) return { runs: review.runs, count: 0 };
+  if (!allFlags.length) return { decisions: [], count: 0 };
 
   const clf = await loadClassifier(msg => onStatus(msg, null), signal);
   const clonedRuns = review.runs.map(r => ({ ...r, choices: { ...(r.choices || {}) } }));
@@ -86,10 +86,18 @@ export async function runLayaAutoCleanup({
     flags: allFlags,
     classify: (text, labels, opts) => clf(text, labels, opts),
     onProgress: (i, total) => {
-      onStatus(`Checking change ${i + 1} of ${total}…`, Math.round(((i + 1) / total) * 100));
+      onStatus(`Auto cleanup: ${i + 1} / ${total}…`, Math.round(((i + 1) / total) * 100));
     },
     checkAbort: () => checkAborted(signal)
   });
 
-  return { runs: clonedRuns, count: allFlags.length };
+  const decisions: AutoCleanupDecision[] = [];
+  for (const f of allFlags) {
+    const choice = clonedRuns[f.runIdx]?.choices?.[f.flagIdx];
+    if (choice === "orig" || choice === "model") {
+      decisions.push({ runIdx: f.runIdx, flagIdx: f.flagIdx, choice });
+    }
+  }
+
+  return { decisions, count: allFlags.length };
 }

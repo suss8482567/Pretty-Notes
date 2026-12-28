@@ -41,6 +41,7 @@ export interface ExecuteAiParams {
   signal: AbortSignal;
   onStatus: (status: string, progress: number | null) => void;
   onStreamText: (accumulated: string) => void;
+  resolveRunnerFn?: typeof resolveRunner;
 }
 
 export type ExecuteAiResult =
@@ -67,13 +68,14 @@ export async function executeAiAction({
   providers,
   signal,
   onStatus,
-  onStreamText
+  onStreamText,
+  resolveRunnerFn = resolveRunner
 }: ExecuteAiParams): Promise<ExecuteAiResult> {
   const inputText = scope ? scope.text : noteBody;
   const sysPrompt = resolveSystemPrompt(action, extraParam);
 
   onStatus("Preparing model…", null);
-  const runner = await resolveRunner({
+  const runner = await resolveRunnerFn({
     selectedBackend,
     providers,
     text: inputText,

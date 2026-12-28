@@ -1,6 +1,6 @@
 Last updated: 2026-12-28
 
-# Pretty notes React (Scaffold & Shared Core)
+# Pretty notes React
 
 **Pretty notes React** (`pretty-notes-react/`) is a standalone React 19, TypeScript, and Tailwind CSS v4 rewrite of Pretty notes built side by side with the untouched vanilla application (`pretty-notes/` and `shared/`).
 
@@ -42,7 +42,7 @@ Four typed React Context providers reuse the existing `pn_*` `localStorage` keys
 - `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen) and listens to `storage` / `pageshow`.
 - `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
 - `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes`, `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, duplicate, export, delete with **Undo Delete**, and sample presets.
-- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, and tracks AI task cancellation/progress and Diff Review state for the upcoming AI UI.
+- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, orchestrates streaming AI runs via `ai-runner.ts` and Laya Auto cleanup via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-checks selection bounds before Accept, merges Auto cleanup decisions without overwriting user toggles, and matches vanilla error toasts with **Open Settings**.
 - `note-helpers.ts` — pure helpers for note filtering, safe `.md` export filenames, note stepping, and toolbar syntax wrapping/unwrapping.
 
 ## Desktop Shell (`pretty-notes-react/src/components/`)
@@ -77,20 +77,21 @@ Seven test suites live in `pretty-notes-react/tests/` and run with Node's built-
 
 ## AI UX & Selection Toolbox
 
-Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + `state/ai-runner.ts` with zero cross-imports:
+Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + `state/ai-runner.ts` + `state/ai-diff-actions.ts` with zero cross-imports:
 
-- `core/ai/prompts.ts` — `PROMPTS` (`pretty`, `polish*`, `proofread`, `extend`, `summary`, `suggest`, `diagram`, `template`, `custom`), `DIFF_REVIEW_ACTIONS`, `SELECTION_SCOPED_ACTIONS`, token budget clamping, percent parser, and `buildDiffReviewViewModel()`.
-- `state/ai-runner.ts` — `executeAiAction()` streaming orchestrator handling chunking (external 4500/7000, local 1000/2200, single run for templates), abort guards, and SSE/local streaming callbacks.
-- `AiActionBar.tsx` — aligned `56px` bottom bar with **Pretty** (switching to **Pretty selection** when text is selected), **Polish** tone menu (`General`, `Professional`, `Simple`, `Friendly`), **Proofread**, **Summarize**, **Suggest**, **Extend**, **Diagram**, **Custom…**, **Undo**, backend label, and progress/cancel bar.
-- `DiffReviewPanel.tsx` — replaces editor/toolbar while streaming or reviewing; shows plain-language `describeEdit()` summary, dynamic legend (`Removed`, `Added`, `Original restored`), hairline diff prose, fallback draft override (**Use model draft**), up to 60 change rows with **Restore original** / **Keep model** toggles (+ **Show all**), `Keep original casing` checkbox, conditional **Auto cleanup** (Laya classifier), **Discard**, and **Accept**.
-- `AiResultPanel.tsx` — flat side panel rendering live streamed text or sanitized Markdown/Mermaid output with **Insert at end**, **Replace** (with **Undo** toast), **Copy**, and **Close**.
+- `core/ai/prompts.ts` — `PROMPTS` (`pretty`, `polish*`, `proofread`, `extend`, `summary`, `suggest`, `diagram`, `template`, `custom`), `DIFF_REVIEW_ACTIONS`, `SELECTION_SCOPED_ACTIONS`, vanilla token budget (`min(4096, max(768, length + 512))` for diff actions, `1400` diagram, `1024` other panel actions), percent parser, `mergeAutoCleanupChoices()`, `resolveReviewAcceptBody()`, and `buildDiffReviewViewModel()`.
+- `state/ai-runner.ts` — `executeAiAction()` streaming orchestrator handling chunking (external 4500/7000, local 1000/2200, single run for templates), abort guards, SSE/local streaming callbacks, and injectable `resolveRunnerFn` for unit tests (`ai-prompts-and-runner.test.ts`).
+- `AiActionBar.tsx` — aligned `56px` bottom bar with `@container` responsiveness, **Pretty** (switching to **Pretty selection** when text is selected), portaled **Polish** tone menu (`General`, `Professional`, `Simple`, `Friendly`) with full Arrow/Home/End/Escape/Tab keyboard navigation, **Proofread**, **Summarize**, **Suggest**, **Extend**, **Diagram**, **Custom…**, **Undo**, backend label (hidden while the Result panel is open), and progress/cancel bar.
+- `DiffReviewPanel.tsx` — replaces editor/toolbar while streaming or reviewing; shows plain-language `describeEdit()` summary, dynamic legend (`Removed`, `Added`, `Original restored`), hairline diff prose, fallback draft override (**Use model draft**), up to 60 change rows with **Restore original** / **Keep model** toggles (+ **Show all**), **Keep my capitalisation** checkbox (starts unchecked and preserves user choice), conditional **Auto cleanup** (merges decisions without overwriting concurrent user toggles), **Discard**, and **Accept** (re-verifies selected text against the committed note before splicing).
+- `AiResultPanel.tsx` — flat side panel scoped strictly to the note that started the request (cleared on note switch, cancel, or error so partial output never enables Insert/Replace), rendering live streamed text or sanitized Markdown/Mermaid output with **Insert at end**, **Replace** (closes panel; offers **Undo** only when previous note was non-empty), **Copy**, and **Close**.
 - `CustomPromptDialog.tsx` — native `<dialog closedby="any">` with starter prompts and `Ctrl/Cmd+Enter` submit.
 - `SelectionToolbox.tsx` — desktop right-click vertical frosted-glass context menu (`role="menu"`) with **Pretty**, **Polish**, **Proofread** (selection-scoped), **Copy**, **Cut** (editable only), **Paste** (editable only), **Select all**, **Browser menu** (12s native bypass; `Shift+Right-click` also bypasses), and full keyboard navigation.
-- Slash AI items (`pretty`, `polish`, `summary`, `diagram`) execute `runAiAction` directly.
+- Block & slash commits — `BlockEditor.tsx` synchronously commits block edits (via `lastCommittedRef`, single slash strip) before slash AI commands run and passes exact `sourceStart`/`sourceEnd` offsets from `computeTextareaSelectionOffsets()` for textarea selections.
+- Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** (`../#settings`) and keep WebGPU diagnostic details inside Activity Log only.
 
 ## Remaining Work (Next Milestones)
 
 - Shared Table Editor, Mermaid visual builders, Subject Layout Grid, and Templates dialog.
 - Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
 - Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`).
-- Minimal **Pretty notes React** launcher card in `root/` and deleting the dated implementation plan file once complete.
+- Minimal **Pretty notes React** launcher card in `root/`.

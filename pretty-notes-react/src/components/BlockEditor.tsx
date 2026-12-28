@@ -23,17 +23,19 @@ import { ActiveBlockEditor } from "./ActiveBlockEditor.tsx";
 import {
   autoSizeTextarea,
   CLOSED_SLASH,
+  computeNextBodyForEdit,
   computeSlashPosition,
+  computeTextareaSelectionOffsets,
   parseBlocks
 } from "./block-editor-helpers.ts";
 import type { ActiveEdit, SlashState } from "./block-editor-helpers.ts";
+import { EmptyNotePrompt } from "./EmptyNotePrompt.tsx";
 import type { ToolbarCommand } from "./FormattingToolbar.tsx";
 import { MarkdownBlockView } from "./MarkdownBlockView.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
-import { Icon } from "./icons.tsx";
 
 export interface BlockEditorHandle {
-  commit: () => void;
+  commit: () => string;
   applyCommand: (command: ToolbarCommand) => void;
   focusStart: () => void;
   getSelectionScope: () => SelectionScope | null;
@@ -45,7 +47,7 @@ export const BlockEditor = forwardRef<
   {
     onOpenSamples: () => void;
     onEditingChange: (editing: boolean) => void;
-    onRunAiAction?: (action: AiActionId, scope: SelectionScope | null) => void;
+    onRunAiAction?: (action: AiActionId, scope: SelectionScope | null, freshBody?: string) => void;
     onSelectionScopeChange?: (scope: SelectionScope | null) => void;
   }
 >(function BlockEditor({ onOpenSamples, onEditingChange, onRunAiAction, onSelectionScopeChange }, ref) {
@@ -59,9 +61,23 @@ export const BlockEditor = forwardRef<
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const activeEditRef = useRef<ActiveEdit | null>(null);
   activeEditRef.current = activeEdit;
+  const slashRef = useRef<SlashState>(CLOSED_SLASH);
+  slashRef.current = slash;
+  const activeNoteRef = useRef(activeNote);
+  activeNoteRef.current = activeNote;
+  const lastCommittedRef = useRef<{ noteId: string; body: string } | null>(null);
   const blocksRef = useRef<MarkdownBlock[]>([]);
   const prevNoteIdRef = useRef(activeNote.id);
   const prevThemeKeyRef = useRef(themeKey);
+
+  if (lastCommittedRef.current) {
+    if (
+      lastCommittedRef.current.noteId !== activeNote.id ||
+      lastCommittedRef.current.body === activeNote.body
+    ) {
+      lastCommittedRef.current = null;
+    }
+  }
 
   if (prevThemeKeyRef.current !== themeKey) {
     prevThemeKeyRef.current = themeKey;
@@ -94,33 +110,35 @@ export const BlockEditor = forwardRef<
 
   const closeSlash = useCallback(() => setSlash(CLOSED_SLASH), []);
 
-  const commit = useCallback(() => {
-    const edit = activeEditRef.current;
-    if (!edit) return;
-    closeSlash();
+  const commit = useCallback(
+    (override?: { value: string; skipSlashStrip?: boolean }): string => {
+      const note = activeNoteRef.current;
+      const pendingBody =
+        lastCommittedRef.current && lastCommittedRef.current.noteId === note.id
+          ? lastCommittedRef.current.body
+          : note.body;
+      const edit = activeEditRef.current;
+      if (!edit) return pendingBody;
+      const currentSlash = slashRef.current;
+      closeSlash();
 
-    const cleaned = slash.open
-      ? stripSlashQuery(edit.value, { start: slash.start, end: slash.end })
-      : edit.value;
+      const rawValue = override ? override.value : edit.value;
+      const shouldStrip = !override?.skipSlashStrip && currentSlash.open;
+      const cleaned = shouldStrip
+        ? stripSlashQuery(rawValue, { start: currentSlash.start, end: currentSlash.end })
+        : rawValue;
 
-    let nextBody = activeNote.body;
-    if (edit.mode === "block") {
-      nextBody = replaceBlockRaw(blocksRef.current, edit.index, cleaned);
-    } else if (edit.mode === "append") {
-      const trimmed = cleaned.trimEnd();
-      if (trimmed) {
-        const base = activeNote.body.trimEnd();
-        nextBody = base ? `${base}\n\n${trimmed}\n` : `${trimmed}\n`;
+      const nextBody = computeNextBodyForEdit(edit, cleaned, blocksRef.current, pendingBody);
+      activeEditRef.current = null;
+      setActiveEdit(null);
+      if (nextBody !== pendingBody) {
+        lastCommittedRef.current = { noteId: note.id, body: nextBody };
+        updateNoteBody(note.id, nextBody, { immediate: true });
       }
-    } else {
-      nextBody = cleaned;
-    }
-
-    setActiveEdit(null);
-    if (nextBody !== activeNote.body) {
-      updateNoteBody(activeNote.id, nextBody, { immediate: true });
-    }
-  }, [activeNote.body, activeNote.id, closeSlash, slash, updateNoteBody]);
+      return nextBody;
+    },
+    [closeSlash, updateNoteBody]
+  );
 
   useEffect(() => {
     if (!activeEdit) return;
@@ -225,19 +243,15 @@ export const BlockEditor = forwardRef<
   const executeSlashItem = useCallback(
     (item: SlashCommand) => {
       recordRecentSlashCommand(item.id);
-      const range = slash.open ? { start: slash.start, end: slash.end } : undefined;
+      const currentSlash = slashRef.current;
+      const edit = activeEditRef.current;
+      const range = currentSlash.open ? { start: currentSlash.start, end: currentSlash.end } : undefined;
       closeSlash();
 
       if (item.kind === "ai" && item.aiAction) {
-        if (range && activeEditRef.current) {
-          const stripped = stripSlashQuery(activeEditRef.current.value, range);
-          setActiveEdit({ ...activeEditRef.current, value: stripped });
-        }
-        const action = item.aiAction;
-        requestAnimationFrame(() => {
-          commit();
-          onRunAiAction?.(action, null);
-        });
+        const stripped = range && edit ? stripSlashQuery(edit.value, range) : edit?.value ?? "";
+        const freshBody = edit ? commit({ value: stripped, skipSlashStrip: true }) : activeNoteRef.current.body;
+        onRunAiAction?.(item.aiAction, null, freshBody);
         return;
       }
 
@@ -245,7 +259,7 @@ export const BlockEditor = forwardRef<
       if (!snippet) return;
       applySnippet(snippet.text, snippet.caretOffset, range);
     },
-    [applySnippet, closeSlash, commit, onRunAiAction, slash.end, slash.open, slash.start]
+    [applySnippet, closeSlash, commit, onRunAiAction]
   );
 
   const applyCommand = useCallback(
@@ -315,26 +329,34 @@ export const BlockEditor = forwardRef<
     [applySnippet, openAppend, updateSlashFromCursor]
   );
 
-  const readSelectionScope = useCallback((): SelectionScope | null => {
+  const readSelectionScope = useCallback((useCommittedPreview = true): SelectionScope | null => {
+    const note = activeNoteRef.current;
+    const noteBody =
+      lastCommittedRef.current && lastCommittedRef.current.noteId === note.id
+        ? lastCommittedRef.current.body
+        : note.body;
     const ta = textareaRef.current;
     const edit = activeEditRef.current;
     if (ta && edit && document.activeElement === ta && ta.selectionEnd > ta.selectionStart) {
       const selected = ta.value.slice(ta.selectionStart, ta.selectionEnd);
       if (selected.trim()) {
-        if (edit.mode === "block") {
-          const block = blocksRef.current[edit.index];
-          let blockStart = 0;
-          for (let i = 0; i < edit.index; i++) blockStart += blocksRef.current[i]?.raw.length ?? 0;
-          return resolveSelectionScope({
-            fullBody: activeNote.body,
-            selectedText: selected,
-            blockStart,
-            blockRaw: block?.raw ?? null
-          });
-        }
+        const offsets = computeTextareaSelectionOffsets(
+          edit,
+          blocksRef.current,
+          noteBody,
+          ta.selectionStart,
+          ta.selectionEnd
+        );
+        const fullBody = useCommittedPreview
+          ? computeNextBodyForEdit(edit, ta.value, blocksRef.current, noteBody)
+          : noteBody;
         return resolveSelectionScope({
-          fullBody: activeNote.body,
-          selectedText: selected
+          fullBody,
+          selectedText: selected,
+          sourceStart: offsets.sourceStart,
+          sourceEnd: offsets.sourceEnd,
+          blockStart: offsets.blockStart,
+          blockRaw: offsets.blockRaw
         });
       }
     }
@@ -345,15 +367,15 @@ export const BlockEditor = forwardRef<
     if (!selectedText.trim()) return null;
     if (!docEl.contains(sel.anchorNode) && !docEl.contains(sel.focusNode)) return null;
     return resolveSelectionScope({
-      fullBody: activeNote.body,
+      fullBody: noteBody,
       selectedText
     });
-  }, [activeNote.body]);
+  }, []);
 
   useEffect(() => {
     if (!onSelectionScopeChange) return;
     const onSelectionChange = () => {
-      onSelectionScopeChange(readSelectionScope());
+      onSelectionScopeChange(readSelectionScope(true));
     };
     document.addEventListener("selectionchange", onSelectionChange);
     return () => document.removeEventListener("selectionchange", onSelectionChange);
@@ -362,13 +384,13 @@ export const BlockEditor = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      commit,
+      commit: () => commit(),
       applyCommand,
       focusStart: () => {
         if (blocksRef.current.length === 0) openAppend("");
         else openBlock(0);
       },
-      getSelectionScope: readSelectionScope,
+      getSelectionScope: () => readSelectionScope(true),
       getActiveTextarea: () => textareaRef.current
     }),
     [applyCommand, commit, openAppend, openBlock, readSelectionScope]
@@ -417,32 +439,10 @@ export const BlockEditor = forwardRef<
         style={{ maxWidth: "calc(var(--measure) + 2.5rem)" }}
       >
         {isEmptyNote ? (
-          <div className="py-16 max-w-md">
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink">
-              Start a fresh note
-            </h1>
-            <p className="mt-2 text-[15px] text-muted leading-relaxed">
-              Write plain Markdown, type <code className="font-mono text-[13px] px-1 py-0.5 rounded bg-panel-alt">/</code> for headings, lists, tables, and diagrams, or load a sample note to explore.
-            </p>
-            <div className="mt-6 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => openAppend("")}
-                className="h-9 px-4 inline-flex items-center gap-2 rounded-lg bg-accent text-accent-ink text-[13.5px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <Icon name="edit" className="w-4 h-4" />
-                <span>Start writing</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenSamples}
-                className="h-9 px-4 inline-flex items-center gap-2 rounded-lg text-[13.5px] font-medium text-muted hover:text-ink hover:bg-panel-hover transition-colors cursor-pointer"
-              >
-                <Icon name="flask" className="w-4 h-4" />
-                <span>Sample notes</span>
-              </button>
-            </div>
-          </div>
+          <EmptyNotePrompt
+            onStartWriting={() => openAppend("")}
+            onOpenSamples={onOpenSamples}
+          />
         ) : (
           <div className="flex flex-col gap-1">
             {blocks.map((block, idx) =>

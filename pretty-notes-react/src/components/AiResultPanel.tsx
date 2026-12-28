@@ -1,4 +1,4 @@
-import { useAi, useAppearance, useNotifications } from "../state/index.ts";
+import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
 import { Icon } from "./icons.tsx";
 import { MarkdownBlockView } from "./MarkdownBlockView.tsx";
 
@@ -11,10 +11,11 @@ export function AiResultPanel() {
     insertResultIntoNote,
     replaceNoteWithResult
   } = useAi();
+  const { activeNoteId } = useNotes();
   const { themeKey } = useAppearance();
   const { notify } = useNotifications();
 
-  if (!resultPanel.open) return null;
+  if (!resultPanel.open || (resultPanel.noteId && resultPanel.noteId !== activeNoteId)) return null;
 
   const handleCopy = async () => {
     if (!resultPanel.raw.trim()) return;

@@ -13,7 +13,7 @@ All notes, templates, provider configurations, appearance preferences, and notif
 ## Tech Stack
 
 - **Frontend Runtime**: Vanilla JavaScript ES modules (`"type": "module"`), semantic HTML5 (`<dialog>`, Popover API), and modular CSS (`shared/styles/` plus app-specific stylesheets).
-- **Build & Dev Server**: Vite (`vite.config.ts`) configured as a multi-page build (`index.html` and `pretty-notes/index.html`) running on port `3000`.
+- **Build & Dev Server**: Vite (`vite.config.ts`) configured as a multi-page build (`index.html`, `pretty-notes/index.html`, and `pretty-notes-react/index.html`) running on port `3000`.
 - **Type Checking & Tests**: TypeScript (`tsconfig.json` with `allowJs: true`, `noEmit: true` covering `pretty-notes/` and `vite.config.ts`) and Node's built-in test runner via `tsx --test`.
 - **Browser Libraries (loaded via ESM CDN)**:
   - `@huggingface/transformers` for client-side WebGPU inference and Laya Multilingual decision routing (`onnx-community/laya-multilingual-ONNX`).
@@ -60,12 +60,12 @@ All notes, templates, provider configurations, appearance preferences, and notif
     ├── layouts/                # Six subject layout JSON configs (desktop only)
     ├── styles/                 # layout.css + components.css + layout-grid.css + mobile-islands.css
     └── tests/                  # Unit tests for pure editor, layout, and UI helpers
-└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (core + stores + desktop shell)
+└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (core + stores + desktop shell + AI UX)
     ├── tsconfig.json           # Strict TS config for the React rewrite
     ├── src/core/               # Isolated TS core (reuses pn_* keys, zero vanilla imports)
     ├── src/state/              # Typed React Context stores (notes, appearance, notifications, ai)
-    ├── src/components/         # Desktop shell, rail, topbar, block editor, toolbar, slash menu, samples, toasts
-    └── tests/                  # Unit tests for the React core and state helpers
+    ├── src/components/         # Desktop shell, block editor, toolbar, slash menu, AI bar, diff review, result panel, selection menu, toasts
+    └── tests/                  # Unit tests for the React core, state helpers, and executeAiAction
 ```
 
 ---
@@ -81,7 +81,7 @@ Read the matching doc before changing a feature. Keep detailed facts in `docs/`,
 - **Motion & transitions**: View Transitions, CSS `@starting-style`, WAAPI height/row/checkbox animations, swipe settles, and reduced motion. See [docs/ui/motion-and-transitions-001.md](docs/ui/motion-and-transitions-001.md).
 - **Design & components**: palettes, typography, icons, flattened chrome, mobile action island and formatting dock, shared controls, and dialogs. See [docs/ui/design-and-components-001.md](docs/ui/design-and-components-001.md).
 - **Storage & settings**: `localStorage` keys, note persistence, appearance sync, notification prefs, and storage inspector. See [docs/data/storage-and-settings-001.md](docs/data/storage-and-settings-001.md).
-- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, and desktop shell (`> 820px`) are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
+- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, desktop shell (`> 820px`), AI bar, diff review, result panel, and selection menu are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
 
 ---
 

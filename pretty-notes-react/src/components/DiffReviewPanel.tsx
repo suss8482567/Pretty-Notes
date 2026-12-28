@@ -118,7 +118,7 @@ export function DiffReviewPanel() {
                   onChange={e => setKeepCase(e.target.checked)}
                   className="accent-accent w-4 h-4 rounded cursor-pointer"
                 />
-                <span>Keep original casing</span>
+                <span>Keep my capitalisation</span>
               </label>
 
               {reviewView.totalFlags > 0 && (

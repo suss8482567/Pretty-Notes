@@ -113,7 +113,7 @@ export function getReviewModeForAction(action: AiActionId): ReviewMode {
 export function computeTokenBudget(text: string, action: AiActionId): number {
   if (action === "diagram") return 1400;
   if (!DIFF_REVIEW_ACTIONS.has(action)) return 1024;
-  return Math.max(768, Math.min(4096, Math.round(text.length * 0.65) + 512));
+  return Math.min(4096, Math.max(768, text.length + 512));
 }
 
 export function parsePercentFromStatus(message: string): number | null {
@@ -144,6 +144,57 @@ export function toggleRunModelDraft(runs: readonly DiffRun[], runIdx: number): D
   return runs.map((run, idx) =>
     idx === runIdx ? { ...run, useModelDraft: !run.useModelDraft } : run
   );
+}
+
+export interface AutoCleanupDecision {
+  runIdx: number;
+  flagIdx: number;
+  choice: "orig" | "model";
+}
+
+export function mergeAutoCleanupChoices(
+  prevRuns: readonly DiffRun[],
+  decisions: readonly AutoCleanupDecision[],
+  userTouchedKeys: ReadonlySet<string>
+): DiffRun[] {
+  if (!decisions.length) return [...prevRuns];
+  const byRun = new Map<number, AutoCleanupDecision[]>();
+  for (const d of decisions) {
+    if (userTouchedKeys.has(`${d.runIdx}:${d.flagIdx}`)) continue;
+    const list = byRun.get(d.runIdx) ?? [];
+    list.push(d);
+    byRun.set(d.runIdx, list);
+  }
+  if (!byRun.size) return [...prevRuns];
+  return prevRuns.map((run, idx) => {
+    const list = byRun.get(idx);
+    if (!list) return run;
+    const nextChoices = { ...(run.choices || {}) };
+    for (const d of list) nextChoices[d.flagIdx] = d.choice;
+    return { ...run, choices: nextChoices };
+  });
+}
+
+export function resolveReviewAcceptBody(
+  currentBody: string,
+  scope: { start: number; end: number; text: string } | null,
+  finalText: string
+): { ok: true; nextBody: string } | { ok: false; reason: string } {
+  if (!scope) return { ok: true, nextBody: finalText };
+  if (
+    scope.start < 0 ||
+    scope.end > currentBody.length ||
+    currentBody.slice(scope.start, scope.end) !== scope.text
+  ) {
+    return {
+      ok: false,
+      reason: "The selected text changed since this review started. Discard and run again on the latest note."
+    };
+  }
+  return {
+    ok: true,
+    nextBody: `${currentBody.slice(0, scope.start)}${finalText}${currentBody.slice(scope.end)}`
+  };
 }
 
 export interface DiffReviewViewModel {
