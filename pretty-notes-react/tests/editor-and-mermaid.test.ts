@@ -13,13 +13,19 @@ import {
   toggleTaskCheckboxInMarkdown
 } from "../src/core/editor/markdown-blocks.ts";
 import {
+  createMermaidDraftState,
   detectMermaidDiagramType,
+  extractMermaidDef,
+  getMermaidDiagramTitle,
+  getMermaidDraftDef,
   getPiePercentages,
   moveFlowchartStep,
   mutateMindmapAddChild,
   mutateMindmapAddSibling,
   parseMermaidBuilderModel,
-  serializeMermaidBuilderModel
+  serializeMermaidBuilderModel,
+  switchMermaidDraftMode,
+  wrapMermaidFence
 } from "../src/core/editor/mermaid-builder.ts";
 import {
   createHistoryStack,
@@ -36,16 +42,20 @@ import {
 import {
   addTableColumn,
   addTableRow,
+  computeTableColWidthCh,
   createDefaultTable,
   cycleTableColumnAlignment,
   deleteTableColumn,
   deleteTableRow,
+  getNextTableCellPosition,
   isMarkdownTableBlock,
+  normalizeTableCellInput,
   parseMarkdownTable,
   serializeMarkdownTable,
   updateTableCell
 } from "../src/core/editor/table-editing.ts";
 import { tokenizeMarkdown } from "../src/core/editor/preview.ts";
+import { insertSpecialBlockIntoBody, parseBlocks } from "../src/components/block-editor-helpers.ts";
 
 describe("table editing", () => {
   it("parses, mutates, and serializes GFM tables", () => {
@@ -65,6 +75,31 @@ describe("table editing", () => {
     assert.equal(parsed.headers[0], "Name");
     assert.equal(parsed.alignments[0], "left");
     assert.equal(parsed.rows[0][0], "Alice|Bob");
+
+    assert.equal(computeTableColWidthCh(["A", "Long header text here"], [["x", "y"]], 0), 9);
+    assert.equal(computeTableColWidthCh(["A", "Long header text here"], [["x", "y"]], 1), 18);
+    assert.equal(normalizeTableCellInput("one\ntwo\r\nthree"), "one two three");
+
+    assert.deepEqual(
+      getNextTableCellPosition({ row: -1, col: 0, numCols: 2, numRows: 2, key: "Tab" }),
+      { action: "focus", row: -1, col: 1 }
+    );
+    assert.deepEqual(
+      getNextTableCellPosition({ row: 1, col: 1, numCols: 2, numRows: 2, key: "Tab" }),
+      { action: "addRow", col: 0 }
+    );
+    assert.deepEqual(
+      getNextTableCellPosition({ row: 0, col: 0, numCols: 2, numRows: 2, key: "Tab", shiftKey: true }),
+      { action: "focus", row: -1, col: 1 }
+    );
+    assert.deepEqual(
+      getNextTableCellPosition({ row: 1, col: 1, numCols: 2, numRows: 2, key: "Enter" }),
+      { action: "addRow", col: 1 }
+    );
+    assert.deepEqual(
+      getNextTableCellPosition({ row: 0, col: 0, numCols: 2, numRows: 2, key: "Enter", ctrlOrMetaKey: true }),
+      { action: "commit" }
+    );
   });
 });
 
@@ -157,5 +192,42 @@ describe("mermaid builder + sample presets", () => {
     assert.equal(rows[0].kind, "h1");
     assert.equal(rows[1].kind, "task-done");
     assert.equal(rows[2].kind, "bullet");
+  });
+
+  it("extracts Mermaid fences, switches visual/raw draft modes, and inserts special blocks cleanly", () => {
+    const fenced = "```mermaid\npie showData\n  \"A\" : 10\n```";
+    const def = extractMermaidDef(fenced);
+    assert.equal(def, 'pie showData\n  "A" : 10');
+    assert.equal(wrapMermaidFence(def || ""), fenced);
+
+    for (const id of ["mindmap", "flowchart", "chart"] as const) {
+      const snipDef = extractMermaidDef(getSlashInsertionSnippet(id)?.text || "");
+      assert.ok(snipDef);
+      assert.equal(createMermaidDraftState(snipDef).rawMode, false);
+    }
+
+    const draft = createMermaidDraftState(def || "");
+    assert.equal(draft.rawMode, false);
+    assert.equal(getMermaidDiagramTitle(draft.model, draft.rawDef), "Pie chart");
+
+    const toRaw = switchMermaidDraftMode(draft);
+    assert.equal(toRaw.draft.rawMode, true);
+    assert.match(getMermaidDraftDef(toRaw.draft), /"A" : 10/);
+
+    const customFail = switchMermaidDraftMode({ ...toRaw.draft, rawDef: "sequenceDiagram\n  A->>B: Hi" });
+    assert.equal(customFail.draft.rawMode, true);
+    assert.match(customFail.error, /custom syntax/i);
+
+    const existingBody = "Intro paragraph\n\n| Old | Table |\n| --- | --- |\n| 1 | 2 |";
+    const blocks = parseBlocks(existingBody);
+    const inserted = insertSpecialBlockIntoBody({
+      blocks,
+      edit: { mode: "block", index: 0, value: "Intro paragraph" },
+      noteBody: existingBody,
+      snippetText: "| Column 1 | Column 2 |\n| --- | --- |\n|  |  |",
+      kind: "table"
+    });
+    const nextBlocks = parseBlocks(inserted.nextBody);
+    assert.equal(isMarkdownTableBlock(nextBlocks[inserted.targetBlockIdx].raw), true);
   });
 });

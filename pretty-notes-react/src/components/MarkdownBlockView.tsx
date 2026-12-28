@@ -121,7 +121,7 @@ export function MarkdownBlockView({
     <div
       data-block-idx={blockIdx}
       onClick={handleClick}
-      className="group relative rounded-lg px-2.5 -mx-2.5 py-1 hover:bg-panel-hover/35 transition-colors cursor-text"
+      className="group relative rounded-lg px-2.5 -mx-2.5 py-1 hover:bg-panel-hover/35 transition-colors cursor-pointer"
     >
       <div
         ref={rootRef}

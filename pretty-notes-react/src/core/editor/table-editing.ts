@@ -185,3 +185,86 @@ export function cycleTableColumnAlignment(table: MarkdownTableModel, colIdx: num
     alignments: table.alignments.map((a, i) => (i === colIdx ? next : a))
   };
 }
+
+export function computeTableColWidthCh(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+  colIdx: number
+): number {
+  let maxLen = (headers[colIdx] || "").length;
+  for (const r of rows) {
+    const len = (r[colIdx] || "").length;
+    if (len > maxLen) maxLen = len;
+  }
+  return Math.min(18, Math.max(9, maxLen + 1));
+}
+
+export function normalizeTableCellInput(value: string): string {
+  return String(value ?? "").replace(/\r?\n/g, " ");
+}
+
+export type TableKeyNavigation =
+  | { action: "focus"; row: number; col: number }
+  | { action: "addRow"; col: number }
+  | { action: "commit" };
+
+export function getNextTableCellPosition({
+  row,
+  col,
+  numCols,
+  numRows,
+  key,
+  shiftKey = false,
+  ctrlOrMetaKey = false,
+  altKey = false,
+  selStart = 0,
+  selEnd = 0,
+  valueLength = 0
+}: {
+  row: number;
+  col: number;
+  numCols: number;
+  numRows: number;
+  key: string;
+  shiftKey?: boolean;
+  ctrlOrMetaKey?: boolean;
+  altKey?: boolean;
+  selStart?: number;
+  selEnd?: number;
+  valueLength?: number;
+}): TableKeyNavigation | null {
+  if (ctrlOrMetaKey && key === "Enter") return { action: "commit" };
+  if (key === "Escape") return { action: "commit" };
+
+  if (key === "Tab") {
+    if (!shiftKey) {
+      if (col + 1 < numCols) return { action: "focus", row, col: col + 1 };
+      if (row + 1 < numRows) return { action: "focus", row: row + 1, col: 0 };
+      return { action: "addRow", col: 0 };
+    }
+    if (col > 0) return { action: "focus", row, col: col - 1 };
+    if (row > -1) return { action: "focus", row: row - 1, col: numCols - 1 };
+    return null;
+  }
+
+  if (key === "Enter" && !ctrlOrMetaKey && !altKey) {
+    if (row + 1 < numRows) return { action: "focus", row: row + 1, col };
+    return { action: "addRow", col };
+  }
+
+  if (key === "ArrowDown" && !altKey) {
+    if (row + 1 < numRows && selEnd === valueLength) {
+      return { action: "focus", row: row + 1, col };
+    }
+    return null;
+  }
+
+  if (key === "ArrowUp" && !altKey) {
+    if (row > -1 && selStart === 0) {
+      return { action: "focus", row: row - 1, col };
+    }
+    return null;
+  }
+
+  return null;
+}

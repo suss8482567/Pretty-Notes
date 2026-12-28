@@ -55,7 +55,13 @@ export type IconName =
   | "paste"
   | "chevronDown"
   | "stop"
-  | "chat";
+  | "chat"
+  | "alignLeft"
+  | "alignCenter"
+  | "alignRight"
+  | "arrowUp"
+  | "arrowDown"
+  | "refresh";
 
 const PATHS: Record<IconName, ReactNode> = {
   brand: (
@@ -72,18 +78,8 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M9 4v16" />
     </>
   ),
-  plus: (
-    <>
-      <path d="M12 5v14" />
-      <path d="M5 12h14" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </>
-  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   trash: (
     <>
       <path d="M4 7h16" />
@@ -288,12 +284,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M12 16v4" />
     </>
   ),
-  x: (
-    <>
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </>
-  ),
+  x: <path d="M18 6 6 18M6 6l12 12" />,
   check: <path d="m5 12 5 5L20 7" />,
   undo: (
     <>
@@ -424,7 +415,13 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
   stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
-  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />,
+  alignLeft: <path d="M4 6h16M4 12h10M4 18h14" />,
+  alignCenter: <path d="M4 6h16M7 12h10M5 18h14" />,
+  alignRight: <path d="M4 6h16M10 12h10M6 18h14" />,
+  arrowUp: <path d="M12 19V5m-6 6 6-6 6 6" />,
+  arrowDown: <path d="M12 5v14m-6-6 6 6 6-6" />,
+  refresh: <><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></>
 };
 
 export function resolveIconName(name: string): IconName {

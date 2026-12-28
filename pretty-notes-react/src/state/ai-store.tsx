@@ -16,11 +16,13 @@ import {
   DIFF_REVIEW_ACTIONS,
   mergeAutoCleanupChoices,
   resolveReviewAcceptBody,
+  SELECTION_SCOPED_ACTIONS,
   toggleRunModelDraft,
   updateRunFlagChoice
 } from "../core/ai/prompts.ts";
 import type { AiActionId, DiffReviewViewModel } from "../core/ai/prompts.ts";
 import { formatAiError, getBackendDisplayLabel, getErrorDebugDetails } from "../core/ai/runtime.ts";
+import { reverifySelectionScope } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { INITIAL_REVIEW, INITIAL_TASK, runLayaAutoCleanup } from "./ai-diff-actions.ts";
 import type { AiTaskState, DiffReviewState } from "./ai-diff-actions.ts";
@@ -53,7 +55,7 @@ export interface AiContextValue {
   updateProvider: (key: string, patch: Partial<ProviderConfig>) => void;
   updateLayaConfig: (patch: Partial<LayaConfig>) => void;
   resetLayaConfig: () => void;
-  runAiAction: (input: RunAiInput) => Promise<void>;
+  runAiAction: (input: RunAiInput) => Promise<boolean>;
   cancelTask: () => void;
   setFlagChoice: (runIdx: number, flagIdx: number, choice: "orig" | "model") => void;
   toggleFallbackDraft: (runIdx: number) => void;
@@ -107,8 +109,19 @@ export function AiProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const cancelTask = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    requestIdRef.current += 1;
+    autoCleanRunIdRef.current = 0;
+    userTouchedFlagsRef.current.clear();
+    setTask(INITIAL_TASK);
+    setResultPanel(prev => (prev.streaming ? INITIAL_RESULT_PANEL : prev));
+  }, []);
+
   useEffect(() => {
     if (review.isReviewing && review.reviewNoteId && review.reviewNoteId !== activeNoteId) {
+      if (autoCleanRunIdRef.current !== 0) cancelTask();
       setReview(prev => ({
         ...INITIAL_REVIEW,
         keepCase: prev.keepCase,
@@ -119,7 +132,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
     if (resultPanel.open && resultPanel.noteId && resultPanel.noteId !== activeNoteId) {
       setResultPanel(INITIAL_RESULT_PANEL);
     }
-  }, [activeNoteId, resultPanel.noteId, resultPanel.open, review.isReviewing, review.reviewNoteId]);
+  }, [activeNoteId, cancelTask, resultPanel.noteId, resultPanel.open, review.isReviewing, review.reviewNoteId]);
 
   const setSelectedBackend = useCallback((backend: string) => {
     const clean = backend.trim() || "auto";
@@ -149,14 +162,6 @@ export function AiProvider({ children }: { children: ReactNode }) {
     const next = normalizeLayaConfig(DEFAULT_LAYA_CONFIG);
     setLayaConfig(next);
     saveJSON(GLOBAL_KEYS.layaConfig, next);
-  }, []);
-
-  const cancelTask = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    requestIdRef.current += 1;
-    setTask(INITIAL_TASK);
-    setResultPanel(prev => (prev.streaming ? INITIAL_RESULT_PANEL : prev));
   }, []);
 
   const openSettings = useCallback(() => {
@@ -191,12 +196,28 @@ export function AiProvider({ children }: { children: ReactNode }) {
   );
 
   const runAiAction = useCallback(
-    async ({ action, noteId, noteBody, extraParam, scope = null }: RunAiInput) => {
+    async ({ action, noteId, noteBody, extraParam, scope = null }: RunAiInput): Promise<boolean> => {
       const targetNoteId = noteId ?? activeNote.id;
-      const targetBody = noteBody ?? activeNote.body;
-      if (!targetBody.trim() || (scope && !scope.text.trim())) {
-        notify({ message: "Write something in this note before running AI actions.", level: "warning", dedupeKey: "ai-empty-note" });
-        return;
+      const latestNoteBody = notesRef.current.find(n => n.id === targetNoteId)?.body ?? activeNote.body;
+      const targetBody = noteBody ?? latestNoteBody;
+      if (!targetBody.trim()) {
+        notify({ title: "Empty note", message: "Write text or load a sample note first", level: "warning", dedupeKey: "ai-empty-note" });
+        return false;
+      }
+
+      const isScopedAction = SELECTION_SCOPED_ACTIONS.has(action);
+      let verifiedScope: SelectionScope | null = null;
+      if (isScopedAction && scope) {
+        verifiedScope = reverifySelectionScope(targetBody, scope);
+        if (!verifiedScope) {
+          notify({
+            level: "warning",
+            title: "Could not match selection",
+            message: "Select plain text inside a paragraph or edit the block to format only that text.",
+            dedupeKey: "ai-selection-mismatch"
+          });
+          return false;
+        }
       }
 
       abortRef.current?.abort();
@@ -212,7 +233,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
 
       try {
         const result = await executeAiAction({
-          action, noteBody: targetBody, extraParam, scope, selectedBackend, providers, signal: controller.signal,
+          action, noteBody: targetBody, extraParam, scope: verifiedScope, selectedBackend, providers, signal: controller.signal,
           onStatus: (status, progress) => {
             if (requestIdRef.current === reqId) setTask(prev => (prev.requestId === reqId ? { ...prev, status, progress } : prev));
           },
@@ -224,7 +245,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
             }
           }
         });
-        if (requestIdRef.current !== reqId) return;
+        if (requestIdRef.current !== reqId) return false;
         abortRef.current = null;
         setTask(INITIAL_TASK);
 
@@ -251,12 +272,13 @@ export function AiProvider({ children }: { children: ReactNode }) {
             notify({ title: `${result.title} ready`, message: `${result.title} is ready to view.`, level: "success", dedupeKey: `ai-result:${targetNoteId}`, action: { label: "View result", onClick: () => { selectNote(targetNoteId); openPanel(); } } });
           }
         }
+        return true;
       } catch (err) {
-        if (requestIdRef.current !== reqId) return;
+        if (requestIdRef.current !== reqId) return false;
         abortRef.current = null;
         setTask(INITIAL_TASK);
         if (!isDiffAction) setResultPanel(prev => (prev.streaming ? INITIAL_RESULT_PANEL : prev));
-        if ((err as { name?: string })?.name === "AbortError") return;
+        if ((err as { name?: string })?.name === "AbortError") return false;
         notify({
           message: formatAiError(err),
           level: "error",
@@ -264,6 +286,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
           details: getErrorDebugDetails(err) ?? undefined,
           action: { label: "Open Settings", onClick: openSettings }
         });
+        return false;
       }
     },
     [activeNote.body, activeNote.id, notify, openSettings, providers, selectNote, selectedBackend]
@@ -350,6 +373,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
   const acceptReview = useCallback(() => {
     const current = reviewRef.current;
     if (!current.isReviewing || !current.reviewNoteId) return;
+    if (autoCleanRunIdRef.current !== 0) cancelTask();
     const target = notesRef.current.find(n => n.id === current.reviewNoteId);
     if (!target) {
       setReview(prev => ({ ...INITIAL_REVIEW, keepCase: prev.keepCase, lastUndoNoteId: prev.lastUndoNoteId, lastUndoText: prev.lastUndoText }));
@@ -366,18 +390,17 @@ export function AiProvider({ children }: { children: ReactNode }) {
       ? "Selected text updated and rendered in your note."
       : "Review accepted and rendered in your note.";
     applyWithUndo(target.id, target.body, resolved.nextBody, "Formatting applied", message);
-  }, [applyWithUndo, notify]);
+  }, [applyWithUndo, cancelTask, notify]);
 
-  const discardReview = useCallback(
-    () =>
-      setReview(prev => ({
-        ...INITIAL_REVIEW,
-        keepCase: prev.keepCase,
-        lastUndoNoteId: prev.lastUndoNoteId,
-        lastUndoText: prev.lastUndoText
-      })),
-    []
-  );
+  const discardReview = useCallback(() => {
+    if (autoCleanRunIdRef.current !== 0) cancelTask();
+    setReview(prev => ({
+      ...INITIAL_REVIEW,
+      keepCase: prev.keepCase,
+      lastUndoNoteId: prev.lastUndoNoteId,
+      lastUndoText: prev.lastUndoText
+    }));
+  }, [cancelTask]);
   const closeResultPanel = useCallback(() => setResultPanel(INITIAL_RESULT_PANEL), []);
 
   const insertResultIntoNote = useCallback(() => {

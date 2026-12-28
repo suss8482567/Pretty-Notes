@@ -64,7 +64,7 @@ All notes, templates, provider configurations, appearance preferences, and notif
     ├── tsconfig.json           # Strict TS config for the React rewrite
     ├── src/core/               # Isolated TS core (reuses pn_* keys, zero vanilla imports)
     ├── src/state/              # Typed React Context stores (notes, appearance, notifications, ai)
-    ├── src/components/         # Desktop shell, block editor, toolbar, slash menu, AI bar, diff review, result panel, selection menu, toasts
+    ├── src/components/         # Desktop shell, block editor, shared table & Mermaid visual builders (+ phone cards), toolbar, slash menu, AI bar, diff review, result panel, selection menu, toasts
     └── tests/                  # Unit tests for the React core, state helpers, and executeAiAction
 ```
 

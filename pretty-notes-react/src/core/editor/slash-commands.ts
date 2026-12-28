@@ -182,7 +182,7 @@ export function getSlashInsertionSnippet(
       };
     case "flowchart":
       return {
-        text: "```mermaid\nflowchart TD\n  Start([Start]) --> Step1[First step]\n  Step1 --> Decide{Ready?}\n  Decide -->|Yes| Done([Finish])\n  Decide -->|No| Step1\n```",
+        text: "```mermaid\nflowchart TD\n  Start([Start]) --> Step1[First step]\n  Step1 --> Decide{Ready?}\n  Decide -->|Yes| Done([Finish])\n```",
         isBlock: true,
         blockKind: "mermaid"
       };

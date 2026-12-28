@@ -1,6 +1,6 @@
 import { buildDiffReviewViewModel } from "../core/ai/prompts.ts";
 import type { AiActionId, AutoCleanupDecision } from "../core/ai/prompts.ts";
-import { checkAborted, loadClassifier } from "../core/ai/runtime.ts";
+import { checkAborted, loadClassifier, raceWithAbort } from "../core/ai/runtime.ts";
 import { applyAutoCleanup } from "../core/diff/repair.ts";
 import type { DiffRun, ReviewMode } from "../core/diff/repair.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
@@ -62,11 +62,13 @@ export const INITIAL_REVIEW: DiffReviewState = {
 export async function runLayaAutoCleanup({
   review,
   signal,
-  onStatus
+  onStatus,
+  loadClassifierFn = loadClassifier
 }: {
   review: DiffReviewState;
   signal: AbortSignal;
   onStatus: (status: string, progress: number | null) => void;
+  loadClassifierFn?: typeof loadClassifier;
 }): Promise<{ decisions: AutoCleanupDecision[]; count: number }> {
   const vm = buildDiffReviewViewModel({
     runs: review.runs,
@@ -78,13 +80,13 @@ export async function runLayaAutoCleanup({
   const allFlags = vm.results.flatMap(r => r.flags);
   if (!allFlags.length) return { decisions: [], count: 0 };
 
-  const clf = await loadClassifier(msg => onStatus(msg, null), signal);
+  const clf = await loadClassifierFn(msg => onStatus(msg, null), signal);
   const clonedRuns = review.runs.map(r => ({ ...r, choices: { ...(r.choices || {}) } }));
 
   await applyAutoCleanup({
     runs: clonedRuns,
     flags: allFlags,
-    classify: (text, labels, opts) => clf(text, labels, opts),
+    classify: (text, labels, opts) => raceWithAbort(clf(text, labels, opts), signal),
     onProgress: (i, total) => {
       onStatus(`Auto cleanup: ${i + 1} / ${total}…`, Math.round(((i + 1) / total) * 100));
     },

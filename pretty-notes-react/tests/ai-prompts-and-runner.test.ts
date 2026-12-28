@@ -14,10 +14,10 @@ import {
 } from "../src/core/ai/prompts.ts";
 import { DEFAULT_PROVIDERS } from "../src/core/ai/constants.ts";
 import type { DiffRun } from "../src/core/diff/repair.ts";
-import { resolveSelectionScope } from "../src/core/diff/selection-range.ts";
+import { resolveSelectionScope, reverifySelectionScope } from "../src/core/diff/selection-range.ts";
 import { executeAiAction } from "../src/state/ai-runner.ts";
-import { computeTextareaSelectionOffsets } from "../src/components/block-editor-helpers.ts";
-import { parseBlocks } from "../src/components/block-editor-helpers.ts";
+import { INITIAL_REVIEW, runLayaAutoCleanup } from "../src/state/ai-diff-actions.ts";
+import { computeTextareaSelectionOffsets, parseBlocks } from "../src/components/block-editor-helpers.ts";
 
 describe("AI prompts & Diff Review view model", () => {
   it("resolves prompts and review modes accurately", () => {
@@ -294,5 +294,64 @@ describe("executeAiAction", () => {
       (err: unknown) => (err as { name?: string })?.name === "AbortError"
     );
     assert.equal(runCount, 1);
+  });
+
+  it("re-verifies candidate selection against a fresh body and returns null on mismatch", () => {
+    const scope = resolveSelectionScope({
+      fullBody: "Intro text\n\nFormat only this line.\n\nOutro",
+      selectedText: "Format only this line."
+    });
+    assert.ok(scope);
+
+    // Exact match still valid
+    const verified = reverifySelectionScope("Intro text\n\nFormat only this line.\n\nOutro", scope);
+    assert.equal(verified?.text, "Format only this line.");
+
+    // Relocated after prefix edit
+    const relocated = reverifySelectionScope("Longer intro text\n\nFormat only this line.\n\nOutro", scope);
+    assert.ok(relocated);
+    assert.equal(relocated.text, "Format only this line.");
+    assert.equal(relocated.prefix, "Longer intro text\n\n");
+
+    // Deleted/edited selection fails cleanly
+    const missing = reverifySelectionScope("Intro text\n\nCompletely different content.\n\nOutro", scope);
+    assert.equal(missing, null);
+  });
+
+  it("aborts runLayaAutoCleanup immediately mid-classification when signal aborts", async () => {
+    const ac = new AbortController();
+    const review = {
+      ...INITIAL_REVIEW,
+      isReviewing: true,
+      reviewNoteId: "n1",
+      runs: [
+        {
+          orig: "hello world we shipped fast",
+          out: "hello world we shipped quickly",
+          choices: {},
+          defaultChoice: "orig" as const
+        }
+      ]
+    };
+
+    await assert.rejects(
+      runLayaAutoCleanup({
+        review,
+        signal: ac.signal,
+        onStatus: () => {},
+        loadClassifierFn: async () =>
+          Object.assign(
+            async () => {
+              ac.abort();
+              return new Promise<never>(() => {});
+            },
+            {
+              decide: async () => [],
+              dispose: () => {}
+            }
+          )
+      }),
+      (err: unknown) => (err as { name?: string })?.name === "AbortError"
+    );
   });
 });

@@ -122,15 +122,32 @@ export function DiffReviewPanel() {
               </label>
 
               {reviewView.totalFlags > 0 && (
-                <button
-                  type="button"
-                  disabled={task.busy}
-                  onClick={() => void runAutoCleanup()}
-                  className="h-7 px-2 inline-flex items-center gap-1.5 rounded-md text-[12.5px] font-medium text-accent hover:bg-accent-soft disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <Icon name="sparkles" className="w-3.5 h-3.5" />
-                  <span>{task.busy ? "Cleaning…" : "Auto cleanup"}</span>
-                </button>
+                task.busy && !isStreaming ? (
+                  <div className="inline-flex items-center gap-2 text-[12.5px]">
+                    <span className="text-muted tabular-nums">
+                      {task.status || "Running Auto cleanup…"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={cancelTask}
+                      aria-label="Stop Auto cleanup"
+                      className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md font-medium text-ink hover:bg-panel-hover transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Icon name="stop" className="w-3.5 h-3.5" />
+                      <span>Stop</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={task.busy}
+                    onClick={() => void runAutoCleanup()}
+                    className="h-7 px-2 inline-flex items-center gap-1.5 rounded-md text-[12.5px] font-medium text-accent hover:bg-accent-soft disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <Icon name="sparkles" className="w-3.5 h-3.5" />
+                    <span>Auto cleanup</span>
+                  </button>
+                )
               )}
             </div>
 

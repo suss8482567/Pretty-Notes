@@ -124,7 +124,7 @@ export function ActiveBlockEditor({
         <span>Type / for commands · Esc or click outside to finish</span>
         <button
           type="button"
-          onClick={onCommit}
+          onClick={() => onCommit()}
           className="text-accent font-medium hover:underline underline-offset-4 cursor-pointer"
         >
           Done

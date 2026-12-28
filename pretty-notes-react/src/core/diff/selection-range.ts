@@ -249,3 +249,35 @@ export function formatSelectionSummaryLabel(wordCount: number): string {
   const n = Math.max(1, Number(wordCount) || 1);
   return `${n} word${n === 1 ? "" : "s"}`;
 }
+
+export function reverifySelectionScope(
+  fullBody: string,
+  candidate: SelectionScope | null | undefined
+): SelectionScope | null {
+  const body = String(fullBody || "");
+  if (!candidate || !candidate.text?.trim() || !body.trim()) return null;
+
+  if (
+    candidate.start >= 0 &&
+    candidate.end > candidate.start &&
+    candidate.end <= body.length &&
+    body.slice(candidate.start, candidate.end) === candidate.text
+  ) {
+    return {
+      start: candidate.start,
+      end: candidate.end,
+      text: candidate.text,
+      prefix: body.slice(0, candidate.start),
+      suffix: body.slice(candidate.end),
+      wordCount: candidate.wordCount || words(candidate.text).length || 1
+    };
+  }
+
+  return resolveSelectionScope({
+    fullBody: body,
+    selectedText: candidate.text,
+    blockStart: candidate.start,
+    contextBefore: candidate.prefix.slice(-48),
+    contextAfter: candidate.suffix.slice(0, 48)
+  });
+}

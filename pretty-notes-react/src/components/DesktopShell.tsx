@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { SELECTION_SCOPED_ACTIONS } from "../core/ai/prompts.ts";
 import type { AiActionId } from "../core/ai/prompts.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
+import { reverifySelectionScope } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
 import { stepNoteId } from "../state/note-helpers.ts";
@@ -85,6 +86,10 @@ export function DesktopShell() {
       const effectiveScope = SELECTION_SCOPED_ACTIONS.has(action) ? scopeCandidate : null;
       setSelectionMenu(CLOSED_SELECTION_MENU);
       const freshBody = explicitBody !== undefined ? explicitBody : (editorRef.current?.commit() ?? activeNote.body);
+      if (effectiveScope && reverifySelectionScope(freshBody, effectiveScope)) {
+        window.getSelection?.()?.removeAllRanges?.();
+        setSelectionScope(null);
+      }
       void runAiAction({
         action,
         noteId: activeNote.id,

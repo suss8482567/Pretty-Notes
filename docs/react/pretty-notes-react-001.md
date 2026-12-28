@@ -42,7 +42,7 @@ Four typed React Context providers reuse the existing `pn_*` `localStorage` keys
 - `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen) and listens to `storage` / `pageshow`.
 - `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
 - `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes`, `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, duplicate, export, delete with **Undo Delete**, and sample presets.
-- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, orchestrates streaming AI runs via `ai-runner.ts` and Laya Auto cleanup via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-checks selection bounds before Accept, merges Auto cleanup decisions without overwriting user toggles, and matches vanilla error toasts with **Open Settings**.
+- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, orchestrates streaming AI runs via `ai-runner.ts` and abortable Laya Auto cleanup (`raceWithAbort`) via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-verifies selection scope against the fresh committed body before starting a run (`Could not match selection`) and before Accept, merges Auto cleanup decisions without overwriting user toggles, supports stopping a running Auto cleanup in place, and matches vanilla error toasts with **Open Settings**.
 - `note-helpers.ts` — pure helpers for note filtering, safe `.md` export filenames, note stepping, and toolbar syntax wrapping/unwrapping.
 
 ## Desktop Shell (`pretty-notes-react/src/components/`)
@@ -53,7 +53,9 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 - `NotesRail.tsx` — collapsible flat glass library rail with search, note rows (inline Duplicate/Export/Delete), empty search state, and footer links (`Workspace`, `Vanilla`).
 - `TopBar.tsx` — aligned `60px` (density-aware) header with sidebar toggle, click-to-rename note title, unboxed `words · min read · updated` metadata, **Samples**, **Duplicate**, **Export**, **Delete**, and light/dark toggle.
 - `FormattingToolbar.tsx` — aligned `44px` grouped Markdown toolbar with `pointerdown` focus preservation, roving arrow focus, and **Done** while editing.
-- `BlockEditor.tsx` & `MarkdownBlockView.tsx` — click-to-edit lossless Markdown block editor with direct task-checkbox toggling, list Enter/Backspace/Tab shortcuts, scrollable tables, safe Mermaid SVG rendering + **Download SVG**, and outside-click/Escape commit.
+- `BlockEditor.tsx` & `MarkdownBlockView.tsx` — click-to-edit lossless Markdown block editor with direct task-checkbox toggling, list Enter/Backspace/Tab shortcuts, interactive visual Table and Mermaid editing, safe Mermaid SVG rendering + **Download SVG**, and outside-click/Escape commit.
+- `SharedTableEditor.tsx` & `TablePhoneCard.tsx` — shared desktop/phone visual table grid (`Tab`/`Enter`/`ArrowUp`/`ArrowDown` cell navigation, column alignment cycle, add/remove rows and columns, **Markdown** <-> **Visual grid** toggle with syntax alert, **Done**) plus phone card preview wrapper.
+- `MermaidVisualBuilder.tsx`, `MermaidVisualFields.tsx`, & `MermaidPhoneCard.tsx` — shared desktop/phone visual builders for **Pie** (title, slices with live percentage), **Mindmap** (center root, indented hierarchy controls), and **Flowchart** (TD/LR direction, step shapes, reorder, edge labels) with **Visual** <-> **Raw code** toggle, `validateMermaidSyntax()` on **Save**, and phone SVG preview card.
 - `SlashMenu.tsx` — flat frosted-glass command popover positioned near the active textarea with live filtering, recent ranking, and keyboard navigation.
 - `SampleNotesDialog.tsx` — native `<dialog>` gallery with downward-fading previews and **Open in new note** toggle.
 - `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
@@ -91,7 +93,8 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 
 ## Remaining Work (Next Milestones)
 
-- Shared Table Editor, Mermaid visual builders, Subject Layout Grid, and Templates dialog.
+- Subject Layout Grid with header rules and Laya section matching.
+- Templates dialog.
 - Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
-- Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`).
+- Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`, wiring `TablePhoneCard` and `MermaidPhoneCard`).
 - Minimal **Pretty notes React** launcher card in `root/`.

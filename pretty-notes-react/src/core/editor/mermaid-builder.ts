@@ -72,3 +72,78 @@ export function serializeMermaidBuilderModel(model: MermaidBuilderModel | null |
   if (model.type === "mindmap") return serializeMermaidMindmap(model);
   return serializeMermaidFlowchart(model);
 }
+
+export function extractMermaidDef(raw: string): string | null {
+  const trimmed = String(raw ?? "").trim();
+  const match = trimmed.match(/^```mermaid[ \t]*\r?\n([\s\S]*?)\r?\n```$/i);
+  if (match) return match[1].trim();
+  const inlineMatch = trimmed.match(/^```mermaid[ \t]*([\s\S]*?)```$/i);
+  if (inlineMatch) return inlineMatch[1].trim();
+  return null;
+}
+
+export function wrapMermaidFence(def: string): string {
+  return `\`\`\`mermaid\n${String(def ?? "").trim()}\n\`\`\``;
+}
+
+export function getMermaidDiagramTitle(model: MermaidBuilderModel | null, rawDef = ""): string {
+  const kind = model?.type ?? detectMermaidDiagramType(rawDef);
+  if (kind === "pie") return "Pie chart";
+  if (kind === "mindmap") return "Mindmap";
+  if (kind === "flowchart") return "Flowchart";
+  return "Diagram";
+}
+
+export interface MermaidDraftState {
+  origDef: string;
+  rawDef: string;
+  model: MermaidBuilderModel | null;
+  rawMode: boolean;
+}
+
+export function createMermaidDraftState(def: string): MermaidDraftState {
+  const cleanDef = String(def ?? "").trim();
+  const parsed = parseMermaidBuilderModel(cleanDef);
+  return {
+    origDef: cleanDef,
+    rawDef: cleanDef,
+    model: parsed,
+    rawMode: !parsed
+  };
+}
+
+export function getMermaidDraftDef(draft: MermaidDraftState): string {
+  if (draft.rawMode || !draft.model) return draft.rawDef;
+  return serializeMermaidBuilderModel(draft.model);
+}
+
+export function switchMermaidDraftMode(draft: MermaidDraftState): {
+  draft: MermaidDraftState;
+  error: string;
+} {
+  if (!draft.rawMode) {
+    return {
+      draft: {
+        ...draft,
+        rawDef: getMermaidDraftDef(draft),
+        rawMode: true
+      },
+      error: ""
+    };
+  }
+  const reparsed = parseMermaidBuilderModel(draft.rawDef);
+  if (!reparsed) {
+    return {
+      draft,
+      error: "This diagram uses custom syntax. Stay in Raw code mode to edit it."
+    };
+  }
+  return {
+    draft: {
+      ...draft,
+      model: reparsed,
+      rawMode: false
+    },
+    error: ""
+  };
+}
