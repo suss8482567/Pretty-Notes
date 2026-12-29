@@ -25,7 +25,7 @@ All modules stay under the 500-line ceiling (targeting under 350 lines) and sepa
 - `diff/` — `repair.ts` (`Uint32Array` LCS alignment), `summary.ts`, `selection-range.ts`.
 - `editor/` — `table-editing.ts`, `list-editing.ts`, `markdown-blocks.ts`, `rich-html.ts`, `rich-document.ts`, `slash-registry.ts`, `slash-commands.ts`, `mermaid-pie-mindmap.ts`, `mermaid-flowchart.ts`, `mermaid-builder.ts`, `mermaid-theme.ts`, `preview.ts` (bundled `marked`/`dompurify`/`mermaid` + LRU SVG cache).
 - `layouts/` — `config.ts`, `model.ts`, `scaffold.ts`, `suggest.ts` (rule-based + Laya layout suggestion engine) plus isolated layout JSON files (`science`, `math-lecture`, `language`, `history`, `project-brief`, `daily-log`).
-- `motion/` — `gesture-math.ts`, `island-motion-math.ts`.
+- `motion/` — `gesture-math.ts`, `island-motion-math.ts`, `phone-shell-math.ts` (compact Table/Mermaid summaries, segment splice helpers, hide-on-typing/reading island visibility, edge-back & header-note swipe thresholds).
 - `index.ts` — barrel export.
 
 ## Core Improvements Over Vanilla
@@ -48,7 +48,7 @@ Four typed React Context providers reuse the existing `pn_*` `localStorage` keys
 
 ## Desktop Shell (`pretty-notes-react/src/components/`)
 
-For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on narrower screens):
+For viewports wider than `820px` (viewports `820px` wide or less switch in `App.tsx` to `PhoneShell`):
 
 - `DesktopShell.tsx` & `selection-clipboard.ts` — composes the workspace and integrated desktop Settings view (`useSettingsRoute`) with `Ctrl/Cmd+\` (toggle rail), `Ctrl/Cmd+K` (focus search), and `Alt+ArrowUp/Down` (step notes).
 - `NotesRail.tsx` — collapsible flat glass library rail with search, note rows (inline Duplicate/Export/Delete), empty search state, and footer links (`Workspace`, `Vanilla`).
@@ -66,13 +66,24 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 - `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
 - `icons.tsx` — standalone monochrome 24×24 SVG icon component.
 
+## Phone Shell (`pretty-notes-react/src/components/phone/`)
+
+For viewports `820px` wide or less (`PhoneShell.tsx`):
+
+- `PhoneRichEditor.tsx`, `PhoneRichTextZone.tsx`, `phone-rich-ops.ts`, & `phone-rich-selection.ts` — touch-friendly continuous hybrid rich editor (`contenteditable` text segments synced cleanly with borderless title, IME safety, DOMPurify paste sanitization, 80-step undo/redo history, interactive checkboxes with WAAPI pulse animation, `/` slash trigger, swipeable meta bar, and two-finger pinch-to-resize persisted to `pn_mobile_font_size`).
+- **Compact visual cards + bottom-sheet editors** — inline `TablePhoneCard` (`isEditing={false}`, max-height scrollable preview + column×row summary) and `MermaidPhoneCard` (diagram type summary, pinch/double-tap zoom + Reset, standalone SVG export) open `SharedTableEditor` (`variant="phone"`) or `MermaidVisualBuilder` (`variant="phone"`) inside `PhoneBottomSheet` (`PhoneCardEditorSheets.tsx`).
+- `PhoneTopIsland.tsx` — floating frosted-glass navigation capsule (**Back** to Notes Library + truncated swipeable title to switch next/previous note) paired with action island (AI busy status popover, **Undo**, **Redo**, **Done** while editing, and **More** overflow menu with zero nested boxes).
+- `PhoneBottomDock.tsx` — single morphing glass dock switching between **primary** (AI Writing, Templates, Lists, Tables & Diagrams, `Aa` Formatting), expandable **lists** sub-bar, horizontally scrolling **format** sub-bar (`aria-pressed` feedback, `pointerdown` selection preservation, pull-down close rubber-banding), and **action** diff-review controls (**Discard** / **Accept**).
+- `PhoneBottomSheet.tsx`, `PhoneActionSheets.tsx`, `PhoneSlashSheet.tsx`, & `PhoneCardEditorSheets.tsx` — native `<dialog closedby="any">` bottom sheets with swipe-down dismiss for AI Writing tools (with tones & selection scoping), Tables & Diagrams picker, filtered Slash command sheet, Note actions sheet (**Duplicate**, **Export Markdown**, **Hold to delete**), and mobile AI Result sheet, plus responsive bottom-sheet styling (`styles/phone-shell.css`) for `SampleNotesDialog`, `TemplatesDialog`, `CustomPromptDialog`, and mobile `DiffReviewPanel` / `ToastViewport` clearance.
+- `PhoneNotesScreen.tsx` & `usePhoneShellBehavior.ts` — full-screen Notes Library with search, pull-down-to-create new note, edge swipe right from the left edge back to library, horizontal header/meta swipe to step notes, hide-on-typing island tucking (restored on pause, Done, blur, or tap), reading idle/scroll tucking, and integrated mobile `SettingsPanel` routing for error toast **Open Settings** links.
+
 ## Styling Scaffold
 
-`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, flat frosted-glass utilities, density-aware desktop chrome heights, `.pnr-layout-grid` + `@media (max-width: 979px)` / `@media (max-width: 820px)` rules, `view-transition-name: editor-surface` with reduced-motion guards, and `.pnr-prose` / `.pnr-layout-prose` editorial Markdown styles (no nested boxes, no thick left accent borders).
+`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, flat frosted-glass utilities, density-aware desktop chrome heights, `.pnr-layout-grid` + `@media (max-width: 979px)` / `@media (max-width: 820px)` rules, `view-transition-name: editor-surface` with reduced-motion guards, `.pnr-prose` / `.pnr-layout-prose` editorial Markdown styles (no nested boxes, no thick left accent borders), and imports `styles/phone-shell.css` for phone floating islands, `.pnr-mobile-flow` rich typography, iOS `16px` input safeguards, bottom-sheet modal adaptation, and mobile dock/toast clearance.
 
 ## Unit Tests
 
-Nine test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
+Ten test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
 
 - `storage-and-prefs.test.ts`
 - `ai-core.test.ts`
@@ -83,6 +94,7 @@ Nine test suites live in `pretty-notes-react/tests/` and run with Node's built-i
 - `ai-prompts-and-runner.test.ts`
 - `templates.test.ts`
 - `settings-and-backup.test.ts`
+- `phone-shell.test.ts`
 
 ## AI UX & Selection Toolbox
 
@@ -96,9 +108,8 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 - `CustomPromptDialog.tsx` — native `<dialog closedby="any">` with starter prompts and `Ctrl/Cmd+Enter` submit.
 - `SelectionToolbox.tsx` — desktop right-click vertical frosted-glass context menu (`role="menu"`) with **Pretty**, **Polish**, **Proofread** (selection-scoped), **Copy**, **Cut** (editable only), **Paste** (editable only), **Select all**, **Browser menu** (12s native bypass; `Shift+Right-click` also bypasses), and full keyboard navigation.
 - Block & slash commits — `BlockEditor.tsx` synchronously commits block edits (via `lastCommittedRef`, single slash strip) before slash AI commands run and passes exact `sourceStart`/`sourceEnd` offsets from `computeTextareaSelectionOffsets()` for textarea selections.
-- Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** navigating directly to the integrated desktop Settings panel (`#sec-ai-backend`) and keep WebGPU diagnostic details inside Activity Log only.
+- Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** navigating directly to the integrated Settings view (`#sec-ai-backend`) and keep WebGPU diagnostic details inside Activity Log only.
 
 ## Remaining Work (Next Milestones)
 
-- Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`, wiring `TablePhoneCard` and `MermaidPhoneCard`).
 - Minimal **Pretty notes React** launcher card in `root/`.

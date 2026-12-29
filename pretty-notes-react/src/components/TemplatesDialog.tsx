@@ -102,40 +102,41 @@ export function TemplatesDialog({
     >
       <div className="flex flex-col max-h-[min(84dvh,780px)]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-line flex flex-col gap-3 shrink-0">
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
+        <div className="px-5 sm:px-6 py-4 border-b border-line flex flex-col gap-3 shrink-0">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
               <h2
                 id="pnr-templates-title"
                 className="font-serif text-[19px] font-semibold tracking-tight text-ink"
               >
                 Templates
               </h2>
-              <p className="text-[13px] text-muted mt-0.5">
-                Insert a Markdown template at the cursor or start a fresh note.
-              </p>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={isSaving ? () => setIsSaving(false) : handleStartSave}
+                  aria-expanded={isSaving}
+                  className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:text-ink hover:bg-panel-hover transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Icon name="plus" className="w-3.5 h-3.5" />
+                  <span>Save note as template</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close templates"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-panel-hover transition-colors cursor-pointer"
+                >
+                  <Icon name="x" className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={isSaving ? () => setIsSaving(false) : handleStartSave}
-                aria-expanded={isSaving}
-                className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:text-ink hover:bg-panel-hover transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Icon name="plus" className="w-3.5 h-3.5" />
-                <span>Save note as template</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close templates"
-                className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-panel-hover transition-colors cursor-pointer"
-              >
-                <Icon name="x" className="w-4 h-4" />
-              </button>
-            </div>
+            <p className="text-[13px] text-muted">
+              Insert a Markdown template at the cursor or start a fresh note.
+            </p>
           </div>
 
           {/* Inline save template input */}
@@ -181,7 +182,7 @@ export function TemplatesDialog({
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search templates by name, keyword, or content…"
+              placeholder="Search templates by name or keyword…"
               aria-label="Search templates"
               className="w-full h-9 pl-9 pr-8 rounded-lg bg-panel-alt/45 border border-line text-[13.5px] text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
             />

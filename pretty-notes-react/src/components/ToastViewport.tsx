@@ -23,7 +23,8 @@ export function ToastViewport() {
       {toasts.length > 0 && (
         <div
           aria-label="Notifications"
-          className={`fixed right-5 z-50 flex flex-col gap-2.5 w-[340px] max-w-[calc(100vw-2.5rem)] pointer-events-none ${
+          data-pos={prefs.position}
+          className={`pnr-toast-viewport fixed right-5 z-50 flex flex-col gap-2.5 w-[340px] max-w-[calc(100vw-2.5rem)] pointer-events-none ${
             isTop ? "top-5" : "bottom-5"
           }`}
         >

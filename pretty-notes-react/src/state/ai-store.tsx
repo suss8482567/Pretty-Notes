@@ -306,7 +306,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
           level: "error",
           title: "AI unavailable",
           details: getErrorDebugDetails(err) ?? undefined,
-          action: { label: "Open Settings", onClick: openSettings }
+          action: { label: "Open Settings", onClick: () => openSettings("sec-ai-backend") }
         });
         return false;
       }
@@ -373,7 +373,7 @@ export function AiProvider({ children }: { children: ReactNode }) {
         level: "error",
         title: "Auto cleanup unavailable",
         details: getErrorDebugDetails(err) ?? undefined,
-        action: { label: "Open Settings", onClick: openSettings }
+        action: { label: "Open Settings", onClick: () => openSettings("sec-ai-backend") }
       });
     } finally {
       if (autoCleanRunIdRef.current === reqId) {

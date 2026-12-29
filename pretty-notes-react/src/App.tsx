@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AiProvider, AppearanceProvider, NotesProvider, NotificationsProvider } from "./state/index.ts";
 import { DesktopShell } from "./components/DesktopShell.tsx";
-import { MobileNotice } from "./components/MobileNotice.tsx";
+import { PhoneShell } from "./components/phone/PhoneShell.tsx";
 import { ToastViewport } from "./components/ToastViewport.tsx";
 
 const MOBILE_QUERY = "(max-width: 820px)";
@@ -25,7 +25,7 @@ function AppShell() {
 
   return (
     <>
-      {isMobile ? <MobileNotice /> : <DesktopShell />}
+      {isMobile ? <PhoneShell /> : <DesktopShell />}
       <ToastViewport />
     </>
   );

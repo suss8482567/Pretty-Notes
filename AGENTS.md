@@ -60,12 +60,12 @@ All notes, templates, provider configurations, appearance preferences, and notif
     ├── layouts/                # Six subject layout JSON configs (desktop only)
     ├── styles/                 # layout.css + components.css + layout-grid.css + mobile-islands.css
     └── tests/                  # Unit tests for pure editor, layout, and UI helpers
-└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (core + stores + desktop shell + AI UX)
+└── pretty-notes-react/         # Standalone React 19 + TS + Tailwind v4 rewrite (core + stores + desktop & phone shells + AI UX)
     ├── tsconfig.json           # Strict TS config for the React rewrite
     ├── src/core/               # Isolated TS core (reuses pn_* keys, zero vanilla imports)
     ├── src/state/              # Typed React Context stores (notes, appearance, notifications, ai)
-    ├── src/components/         # Desktop shell, integrated desktop Settings panel, block editor, desktop subject layout grid & bar, shared table & Mermaid visual builders (+ phone cards), templates dialog, toolbar, slash menu, AI bar, diff review, result panel, selection menu, toasts
-    └── tests/                  # Unit tests for React core, state helpers, layouts/suggest, executeAiAction, templates, and backup/settings
+    ├── src/components/         # Desktop shell, phone shell (<= 820px floating islands, rich editor, bottom sheets, notes screen), integrated Settings panel, block editor, desktop subject layout grid & bar, shared table & Mermaid visual builders (+ phone cards), templates dialog, toolbar, slash menu, AI bar, diff review, result panel, selection menu, toasts
+    └── tests/                  # Unit tests for React core, state helpers, layouts/suggest, executeAiAction, templates, settings/backup, and phone shell
 ```
 
 ---
@@ -81,7 +81,7 @@ Read the matching doc before changing a feature. Keep detailed facts in `docs/`,
 - **Motion & transitions**: View Transitions, CSS `@starting-style`, WAAPI height/row/checkbox animations, swipe settles, and reduced motion. See [docs/ui/motion-and-transitions-001.md](docs/ui/motion-and-transitions-001.md).
 - **Design & components**: palettes, typography, icons, flattened chrome, mobile action island and formatting dock, shared controls, and dialogs. See [docs/ui/design-and-components-001.md](docs/ui/design-and-components-001.md).
 - **Storage & settings**: `localStorage` keys, note persistence, appearance sync, notification prefs, and storage inspector. See [docs/data/storage-and-settings-001.md](docs/data/storage-and-settings-001.md).
-- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, desktop shell (`> 820px`), integrated desktop Settings panel (with JSON backup/restore), desktop subject layout grid, AI bar, diff review, visual builders, and templates dialog are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
+- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, desktop shell (`> 820px`), phone shell (`<= 820px`), integrated Settings panel (with JSON backup/restore), desktop subject layout grid, AI bar, diff review, visual builders, and templates dialog are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
 
 ---
 

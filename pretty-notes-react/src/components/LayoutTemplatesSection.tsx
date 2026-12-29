@@ -97,7 +97,7 @@ export function LayoutTemplatesSection({
             id="pnr-subject-layouts-heading"
             className="text-[12px] font-bold uppercase tracking-[0.07em] text-muted"
           >
-            Subject layouts (desktop grid)
+            Subject layouts<span className="hidden min-[821px]:inline"> (desktop grid)</span>
           </h3>
         </div>
 

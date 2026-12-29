@@ -52,7 +52,20 @@ export function SettingsPanel({
 
   useEffect(() => {
     setActiveSection(initialSection);
-    requestAnimationFrame(() => scrollToSection(initialSection, true));
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        scrollToSection(initialSection, true);
+        const navBtn = document.querySelector<HTMLElement>(
+          `nav[aria-label="Settings sections"] button[data-sec="${initialSection}"]`
+        );
+        navBtn?.scrollIntoView({ inline: "center", block: "nearest" });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      if (inner) cancelAnimationFrame(inner);
+    };
   }, [initialSection, scrollToSection]);
 
   useEffect(() => {
@@ -131,6 +144,7 @@ export function SettingsPanel({
             <button
               key={sec.id}
               type="button"
+              data-sec={sec.id}
               onClick={() => scrollToSection(sec.id)}
               aria-current={active ? "true" : undefined}
               className={`h-8 px-3 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${

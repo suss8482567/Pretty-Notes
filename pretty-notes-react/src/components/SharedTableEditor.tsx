@@ -164,10 +164,12 @@ export function SharedTableEditor({
 
   return (
     <div ref={rootRef} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <span className="text-[12px] font-semibold text-muted tabular-nums">
-          Table · {table.headers.length} × {table.rows.length + 1}
-        </span>
+      <div className={`flex items-center flex-wrap gap-2 ${isPhone ? "justify-end" : "justify-between"}`}>
+        {!isPhone && (
+          <span className="text-[12px] font-semibold text-muted tabular-nums">
+            Table · {table.headers.length} × {table.rows.length + 1}
+          </span>
+        )}
 
         <div className="flex items-center flex-wrap gap-1">
           {onDeleteTable && (
@@ -250,10 +252,11 @@ export function SharedTableEditor({
                   {table.headers.map((hVal, c) => {
                     const colCh = computeTableColWidthCh(table.headers, table.rows, c);
                     const align = table.alignments[c] || "none";
+                    const minColCh = isPhone ? Math.max(colCh + 6, 15) : Math.min(colCh, 16);
                     return (
                       <th
                         key={c}
-                        style={{ minWidth: `${Math.min(colCh, 16)}ch` }}
+                        style={{ minWidth: `${minColCh}ch` }}
                         className="bg-panel-alt border-b border-line-strong border-r last:border-r-0 p-0 align-top font-normal"
                       >
                         <div className="flex items-start gap-1 pr-1">
@@ -336,10 +339,11 @@ export function SharedTableEditor({
                     {rowVals.map((cellVal, c) => {
                       const colCh = computeTableColWidthCh(table.headers, table.rows, c);
                       const align = table.alignments[c] || "none";
+                      const minColCh = isPhone ? Math.max(colCh + 6, 15) : Math.min(colCh, 16);
                       return (
                         <td
                           key={c}
-                          style={{ minWidth: `${Math.min(colCh, 16)}ch` }}
+                          style={{ minWidth: `${minColCh}ch` }}
                           className="border-b border-r border-line last:border-r-0 group-last:border-b-0 p-0 align-top"
                         >
                           <textarea

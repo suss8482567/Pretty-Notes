@@ -73,7 +73,9 @@ export type IconName =
   | "database"
   | "arrowLeft"
   | "eye"
-  | "eyeOff";
+  | "eyeOff"
+  | "redo"
+  | "moreHorizontal";
 
 const PATHS: Record<IconName, ReactNode> = {
   brand: (
@@ -502,6 +504,19 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a16.8 16.8 0 0 1-3.2 4.3" />
       <path d="M6.6 6.6A16.2 16.2 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6" />
       <path d="m2 2 20 20" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="M15 14 20 9l-5-5" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </>
+  ),
+  moreHorizontal: (
+    <>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </>
   )
 };

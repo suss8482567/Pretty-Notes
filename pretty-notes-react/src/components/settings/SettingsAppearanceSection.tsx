@@ -21,7 +21,7 @@ function ChoiceRow<T extends string | number>({
   legend,
   options,
   value,
-  colsClass = "grid-cols-3",
+  colsClass = "grid-cols-1 min-[440px]:grid-cols-3",
   onSelect
 }: {
   legend: string;
@@ -123,6 +123,7 @@ export function SettingsAppearanceSection() {
 
         <ChoiceRow
           legend="Surface Palette"
+          colsClass="grid-cols-3"
           value={appearance.palette}
           onSelect={v => updateField("palette", v)}
           options={[
@@ -134,6 +135,7 @@ export function SettingsAppearanceSection() {
 
         <ChoiceRow
           legend="Interface Density"
+          colsClass="grid-cols-3"
           value={appearance.density}
           onSelect={v => updateField("density", v)}
           options={[
@@ -167,7 +169,7 @@ export function SettingsAppearanceSection() {
 
         <ChoiceRow
           legend="Text Size"
-          colsClass="grid-cols-4"
+          colsClass="grid-cols-2 sm:grid-cols-4"
           value={appearance.fontSize}
           onSelect={v => updateField("fontSize", v)}
           options={[
