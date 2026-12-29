@@ -7,6 +7,7 @@ import { mountAiSettings } from "../shared/js/providers-ui.js";
 import { mountStorageSettings } from "../shared/js/storage-ui.js";
 import { mountAppearanceEditor } from "../shared/js/theme.js";
 import { mountWebGpuDiagnostics } from "../shared/js/webgpu-debug-ui.js";
+import { renderReactLauncherCard } from "./react-launcher-card.js";
 
 const $ = id => document.getElementById(id);
 
@@ -67,7 +68,7 @@ function renderAppsGrid() {
       ? `<a class="btn-link sm" href="${esc(app.href)}"><span>Open ${esc(app.name)}</span><span class="btn-icon">${getIconSvg("arrowRight")}</span></a>`
       : `<span class="muted">Reuses Global Settings &amp; Storage</span>`;
 
-    return `
+    const cardHtml = `
       <article class="app-card${isReady ? "" : " is-planned"}">
         <div class="grid" style="gap:10px">
           <div class="app-card-top">
@@ -93,6 +94,9 @@ function renderAppsGrid() {
         </div>
       </article>
     `;
+    return app.id === "pretty-notes"
+      ? `${cardHtml}${renderReactLauncherCard()}`
+      : cardHtml;
   }).join("");
 }
 

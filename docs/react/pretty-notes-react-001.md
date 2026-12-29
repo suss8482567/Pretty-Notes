@@ -110,6 +110,11 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 - Block & slash commits — `BlockEditor.tsx` synchronously commits block edits (via `lastCommittedRef`, single slash strip) before slash AI commands run and passes exact `sourceStart`/`sourceEnd` offsets from `computeTextareaSelectionOffsets()` for textarea selections.
 - Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** navigating directly to the integrated Settings view (`#sec-ai-backend`) and keep WebGPU diagnostic details inside Activity Log only.
 
+## Workspace Launcher Card (`root/`)
+
+- `root/react-launcher-card.js` — standalone card module (zero imports from `pretty-notes/` or `shared/`, zero nested boxes, inline monochrome SVG icons separated from text by whitespace) rendering **Pretty notes React** (`"The new version, with layouts, templates and a phone shell."`) linked to `/pretty-notes-react/` with `rel="noopener"` using the same `.app-card` markup and styles as existing launcher entries.
+- `root/launcher.js` — inserts `renderReactLauncherCard()` immediately after the vanilla `Pretty notes` card in `#appsGrid` while keeping `shared/js/app-registry.js`, the vanilla card, and the `Flashcards` card unchanged.
+
 ## Remaining Work (Next Milestones)
 
-- Minimal **Pretty notes React** launcher card in `root/`.
+- Final polish pass across the React app (not started).
