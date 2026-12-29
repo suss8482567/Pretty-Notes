@@ -1,11 +1,20 @@
 import type { LayoutConfig } from "../layouts/config.ts";
 import { buildLayoutPromptInstruction } from "../layouts/scaffold.ts";
+import type { CustomTemplate } from "../storage/keys.ts";
 
 export interface BuiltinTemplate {
   id: string;
   name: string;
   desc: string;
   body: string;
+}
+
+export interface TemplateItem {
+  id: string;
+  name: string;
+  desc?: string;
+  body: string;
+  isCustom: boolean;
 }
 
 export const BUILTIN_TEMPLATES: readonly BuiltinTemplate[] = [
@@ -88,3 +97,47 @@ export const PROMPTS = {
   custom: (instruction: string): string =>
     `Follow the user's instruction for this note while preserving the note's original language and accuracy. Output clean Markdown only.\n\nInstruction:\n${instruction}`
 };
+
+export function combineTemplates(
+  builtin: readonly BuiltinTemplate[],
+  custom: readonly CustomTemplate[] = []
+): TemplateItem[] {
+  const builtins: TemplateItem[] = builtin.map(b => ({
+    id: b.id,
+    name: b.name,
+    desc: b.desc,
+    body: b.body,
+    isCustom: false
+  }));
+  const customs: TemplateItem[] = custom.map(c => ({
+    id: c.id,
+    name: c.name,
+    desc: c.desc || "Custom template",
+    body: c.body,
+    isCustom: true
+  }));
+  return [...builtins, ...customs];
+}
+
+export function filterTemplates(
+  templates: readonly TemplateItem[],
+  query: string
+): TemplateItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...templates];
+  return templates.filter(
+    t =>
+      t.name.toLowerCase().includes(q) ||
+      (t.desc && t.desc.toLowerCase().includes(q)) ||
+      t.body.toLowerCase().includes(q)
+  );
+}
+
+export function buildTemplatePreviewSnippet(body: string, maxLines = 4): string[] {
+  const lines = String(body || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map(l => l.trim())
+    .filter(Boolean);
+  return lines.slice(0, maxLines);
+}

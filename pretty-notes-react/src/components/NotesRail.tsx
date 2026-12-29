@@ -13,6 +13,7 @@ interface NotesRailProps {
   onSelectNote: (noteId: string) => void;
   onCreateNote: () => void;
   onOpenSamples: () => void;
+  onOpenTemplates?: () => void;
 }
 
 export function NotesRail({
@@ -22,7 +23,8 @@ export function NotesRail({
   searchInputRef,
   onSelectNote,
   onCreateNote,
-  onOpenSamples
+  onOpenSamples,
+  onOpenTemplates
 }: NotesRailProps) {
   const { notes, activeNoteId, duplicateNote, exportNote, deleteNote } = useNotes();
 
@@ -97,13 +99,24 @@ export function NotesRail({
                 Clear search
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={onOpenSamples}
-                className="mt-2 text-[13px] text-accent hover:underline underline-offset-4 cursor-pointer"
-              >
-                Browse sample notes
-              </button>
+              <div className="mt-2 flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onOpenSamples}
+                  className="text-[13px] text-accent hover:underline underline-offset-4 cursor-pointer"
+                >
+                  Browse sample notes
+                </button>
+                {onOpenTemplates && (
+                  <button
+                    type="button"
+                    onClick={onOpenTemplates}
+                    className="text-[12.5px] text-muted hover:text-ink hover:underline underline-offset-4 cursor-pointer"
+                  >
+                    Browse templates
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (

@@ -61,7 +61,8 @@ export type IconName =
   | "alignRight"
   | "arrowUp"
   | "arrowDown"
-  | "refresh";
+  | "refresh"
+  | "layout";
 
 const PATHS: Record<IconName, ReactNode> = {
   brand: (
@@ -76,6 +77,13 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M9 4v16" />
+    </>
+  ),
+  layout: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M10 10v10" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,

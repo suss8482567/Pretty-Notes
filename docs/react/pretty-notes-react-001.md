@@ -58,6 +58,7 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 - `MermaidVisualBuilder.tsx`, `MermaidVisualFields.tsx`, & `MermaidPhoneCard.tsx` — shared desktop/phone visual builders for **Pie** (title, slices with live percentage), **Mindmap** (center root, indented hierarchy controls), and **Flowchart** (TD/LR direction, step shapes, reorder, edge labels) with **Visual** <-> **Raw code** toggle, `validateMermaidSyntax()` on **Save**, and phone SVG preview card.
 - `SlashMenu.tsx` — flat frosted-glass command popover positioned near the active textarea with live filtering, recent ranking, and keyboard navigation.
 - `SampleNotesDialog.tsx` — native `<dialog>` gallery with downward-fading previews and **Open in new note** toggle.
+- `TemplatesDialog.tsx` — native `<dialog>` listing built-in templates and user custom templates (`pn_custom_templates`) with real-time search, small downward-fading previews, **Insert at cursor** (in the open note or active block), **New note** (from template), inline **Save note as template**, and **Delete** for custom templates only.
 - `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
 - `icons.tsx` — standalone monochrome 24×24 SVG icon component.
 
@@ -67,7 +68,7 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 
 ## Unit Tests
 
-Seven test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
+Eight test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
 
 - `storage-and-prefs.test.ts`
 - `ai-core.test.ts`
@@ -76,6 +77,7 @@ Seven test suites live in `pretty-notes-react/tests/` and run with Node's built-
 - `layouts-and-motion.test.ts`
 - `state-helpers.test.ts`
 - `ai-prompts-and-runner.test.ts`
+- `templates.test.ts`
 
 ## AI UX & Selection Toolbox
 
@@ -94,7 +96,6 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 ## Remaining Work (Next Milestones)
 
 - Subject Layout Grid with header rules and Laya section matching.
-- Templates dialog.
 - Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
 - Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`, wiring `TablePhoneCard` and `MermaidPhoneCard`).
 - Minimal **Pretty notes React** launcher card in `root/`.

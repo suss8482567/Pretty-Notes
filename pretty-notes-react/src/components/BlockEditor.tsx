@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import { replaceBlockRaw, toggleTaskCheckboxInMarkdown } from "../core/editor/markdown-blocks.ts";
 import type { MarkdownBlock } from "../core/editor/markdown-blocks.ts";
 import { getSlashCommandContext } from "../core/editor/list-editing.ts";
-import { extractMermaidDef, wrapMermaidFence } from "../core/editor/mermaid-builder.ts";
+import { wrapMermaidFence } from "../core/editor/mermaid-builder.ts";
 import { clearMermaidSvgCache } from "../core/editor/preview.ts";
 import {
   filterSlashCommands,
@@ -12,7 +12,7 @@ import {
   stripSlashQuery
 } from "../core/editor/slash-commands.ts";
 import type { SlashCommand } from "../core/editor/slash-commands.ts";
-import { createDefaultTable, parseMarkdownTable, serializeMarkdownTable } from "../core/editor/table-editing.ts";
+import { createDefaultTable, serializeMarkdownTable } from "../core/editor/table-editing.ts";
 import type { AiActionId } from "../core/ai/prompts.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
@@ -25,6 +25,7 @@ import {
   computeNextBodyForEdit,
   computeSlashInsert,
   computeSlashPosition,
+  createActiveEditForBlock,
   focusTextareaRange,
   insertSpecialBlockIntoBody,
   parseBlocks
@@ -42,17 +43,19 @@ export interface BlockEditorHandle {
   focusStart: () => void;
   getSelectionScope: () => SelectionScope | null;
   getActiveTextarea: () => HTMLTextAreaElement | null;
+  insertTextAtCursor: (text: string) => void;
 }
 
 export const BlockEditor = forwardRef<
   BlockEditorHandle,
   {
     onOpenSamples: () => void;
+    onOpenTemplates?: () => void;
     onEditingChange: (editing: boolean) => void;
     onRunAiAction?: (action: AiActionId, scope: SelectionScope | null, freshBody?: string) => void;
     onSelectionScopeChange?: (scope: SelectionScope | null) => void;
   }
->(function BlockEditor({ onOpenSamples, onEditingChange, onRunAiAction, onSelectionScopeChange }, ref) {
+>(function BlockEditor({ onOpenSamples, onOpenTemplates, onEditingChange, onRunAiAction, onSelectionScopeChange }, ref) {
   const { activeNote, updateNoteBody } = useNotes();
   const { themeKey } = useAppearance();
   const { notify, setIsEditing } = useNotifications();
@@ -193,38 +196,7 @@ export const BlockEditor = forwardRef<
       const list = opts?.sourceBlocks ?? blocksRef.current;
       const target = list[idx];
       if (!target) return;
-
-      const parsedTable = parseMarkdownTable(target.raw);
-      if (parsedTable) {
-        setActiveEdit({
-          mode: "block",
-          index: idx,
-          value: target.raw.replace(/\n+$/, ""),
-          editorKind: "table",
-          tableState: parsedTable,
-          tableRawMode: false,
-          focusCell: opts?.focusCell ?? null
-        });
-        return;
-      }
-
-      const mermaidDef = extractMermaidDef(target.raw);
-      if (mermaidDef !== null) {
-        setActiveEdit({
-          mode: "block",
-          index: idx,
-          value: mermaidDef,
-          editorKind: "mermaid"
-        });
-        return;
-      }
-
-      setActiveEdit({
-        mode: "block",
-        index: idx,
-        value: target.raw.replace(/\n+$/, ""),
-        editorKind: "text"
-      });
+      setActiveEdit(createActiveEditForBlock(idx, target, opts?.focusCell));
     },
     [commit]
   );
@@ -313,6 +285,15 @@ export const BlockEditor = forwardRef<
         return;
       }
 
+      if (item.id === "templates") {
+        const stripped = range && edit ? stripSlashQuery(edit.value, range) : edit?.value ?? "";
+        if (edit) {
+          setActiveEdit({ ...edit, value: stripped });
+        }
+        onOpenTemplates?.();
+        return;
+      }
+
       if (item.id === "table" || item.id === "mindmap" || item.id === "flowchart" || item.id === "chart") {
         const stripped = range && edit ? stripSlashQuery(edit.value, range) : edit?.value ?? "";
         const nextEdit = edit ? { ...edit, value: stripped } : null;
@@ -380,9 +361,10 @@ export const BlockEditor = forwardRef<
       applyCommand,
       focusStart: () => (blocksRef.current.length === 0 ? openAppend("") : openBlock(0)),
       getSelectionScope: () => readSelectionScope(true),
-      getActiveTextarea: () => textareaRef.current
+      getActiveTextarea: () => textareaRef.current,
+      insertTextAtCursor: (text: string) => applySnippet(text)
     }),
-    [applyCommand, commit, openAppend, openBlock, readSelectionScope]
+    [applyCommand, applySnippet, commit, openAppend, openBlock, readSelectionScope]
   );
 
   const handleToggleTask = useCallback(
@@ -422,6 +404,7 @@ export const BlockEditor = forwardRef<
           <EmptyNotePrompt
             onStartWriting={() => openAppend("")}
             onOpenSamples={onOpenSamples}
+            onOpenTemplates={onOpenTemplates}
             onInsertTable={() => insertSpecialBlock("table", null)}
           />
         ) : (

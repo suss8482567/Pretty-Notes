@@ -3,10 +3,12 @@ import { Icon } from "./icons.tsx";
 export function EmptyNotePrompt({
   onStartWriting,
   onOpenSamples,
+  onOpenTemplates,
   onInsertTable
 }: {
   onStartWriting: () => void;
   onOpenSamples: () => void;
+  onOpenTemplates?: () => void;
   onInsertTable?: () => void;
 }) {
   return (
@@ -34,6 +36,16 @@ export function EmptyNotePrompt({
           <Icon name="flask" className="w-4 h-4" />
           <span>Sample notes</span>
         </button>
+        {onOpenTemplates && (
+          <button
+            type="button"
+            onClick={onOpenTemplates}
+            className="h-9 px-4 inline-flex items-center gap-2 rounded-lg text-[13.5px] font-medium text-muted hover:text-ink hover:bg-panel-hover transition-colors cursor-pointer"
+          >
+            <Icon name="layout" className="w-4 h-4" />
+            <span>Templates</span>
+          </button>
+        )}
         {onInsertTable && (
           <button
             type="button"

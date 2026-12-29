@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { SELECTION_SCOPED_ACTIONS } from "../core/ai/prompts.ts";
 import type { AiActionId } from "../core/ai/prompts.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
+import type { TemplateItem } from "../core/data/templates.ts";
 import { reverifySelectionScope } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
@@ -19,6 +20,7 @@ import { NotesRail } from "./NotesRail.tsx";
 import { SampleNotesDialog } from "./SampleNotesDialog.tsx";
 import { CLOSED_SELECTION_MENU, SelectionToolbox } from "./SelectionToolbox.tsx";
 import type { SelectionMenuState } from "./SelectionToolbox.tsx";
+import { TemplatesDialog } from "./TemplatesDialog.tsx";
 import { TopBar } from "./TopBar.tsx";
 
 export function DesktopShell() {
@@ -29,6 +31,7 @@ export function DesktopShell() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [samplesOpen, setSamplesOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [customPromptOpen, setCustomPromptOpen] = useState(false);
   const [isEditingBlock, setIsEditingBlock] = useState(false);
   const [selectionScope, setSelectionScope] = useState<SelectionScope | null>(null);
@@ -73,6 +76,32 @@ export function DesktopShell() {
       applySamplePreset(preset, openInNew);
     },
     [applySamplePreset]
+  );
+
+  const handleInsertTemplate = useCallback(
+    (template: TemplateItem) => {
+      editorRef.current?.insertTextAtCursor(template.body);
+      notify({
+        level: "success",
+        message: `Inserted "${template.name}" into note.`
+      });
+    },
+    [notify]
+  );
+
+  const handleNewNoteFromTemplate = useCallback(
+    (template: TemplateItem) => {
+      editorRef.current?.commit();
+      setSelectionMenu(CLOSED_SELECTION_MENU);
+      setSelectionScope(null);
+      createNote({ body: template.body });
+      notify({
+        level: "success",
+        message: `Created note from "${template.name}".`
+      });
+      requestAnimationFrame(() => editorRef.current?.focusStart());
+    },
+    [createNote, notify]
   );
 
   const handleRunAi = useCallback(
@@ -215,13 +244,17 @@ export function DesktopShell() {
         onSelectNote={handleSelectNote}
         onCreateNote={handleCreateNote}
         onOpenSamples={() => setSamplesOpen(true)}
+        onOpenTemplates={() => setTemplatesOpen(true)}
       />
 
       <div
         className="flex-1 min-w-0 h-dvh flex flex-col overflow-hidden"
         onContextMenu={handleContextMenu}
       >
-        <TopBar onOpenSamples={() => setSamplesOpen(true)} />
+        <TopBar
+          onOpenSamples={() => setSamplesOpen(true)}
+          onOpenTemplates={() => setTemplatesOpen(true)}
+        />
         {!isReviewStage && (
           <FormattingToolbar
             isEditing={isEditingBlock}
@@ -236,6 +269,7 @@ export function DesktopShell() {
           <BlockEditor
             ref={editorRef}
             onOpenSamples={() => setSamplesOpen(true)}
+            onOpenTemplates={() => setTemplatesOpen(true)}
             onEditingChange={setIsEditingBlock}
             onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
             onSelectionScopeChange={setSelectionScope}
@@ -257,6 +291,13 @@ export function DesktopShell() {
         open={samplesOpen}
         onClose={() => setSamplesOpen(false)}
         onPickPreset={handlePickPreset}
+      />
+
+      <TemplatesDialog
+        open={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onInsertAtCursor={handleInsertTemplate}
+        onNewNoteFromTemplate={handleNewNoteFromTemplate}
       />
 
       <CustomPromptDialog

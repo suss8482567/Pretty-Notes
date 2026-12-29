@@ -6,9 +6,10 @@ import { Icon } from "./icons.tsx";
 
 interface TopBarProps {
   onOpenSamples: () => void;
+  onOpenTemplates: () => void;
 }
 
-export function TopBar({ onOpenSamples }: TopBarProps) {
+export function TopBar({ onOpenSamples, onOpenTemplates }: TopBarProps) {
   const { appearance, resolvedIsDark, toggleSidebar, cycleColorScheme } = useAppearance();
   const { activeNote, duplicateNote, exportNote, deleteNote, updateNoteTitle } = useNotes();
 
@@ -96,6 +97,15 @@ export function TopBar({ onOpenSamples }: TopBarProps) {
         >
           <Icon name="flask" className="w-4 h-4" />
           <span>Samples</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTemplates}
+          className="h-[var(--control-h)] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:text-ink hover:bg-panel-hover transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Icon name="layout" className="w-4 h-4" />
+          <span>Templates</span>
         </button>
 
         <button

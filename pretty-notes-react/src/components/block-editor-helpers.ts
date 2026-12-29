@@ -212,3 +212,39 @@ export function insertSpecialBlockIntoBody({
   }
   return { nextBody, targetBlockIdx: foundIdx };
 }
+
+export function createActiveEditForBlock(
+  idx: number,
+  target: MarkdownBlock,
+  focusCell?: TableFocusCell | null
+): ActiveEdit {
+  const parsedTable = parseMarkdownTable(target.raw);
+  if (parsedTable) {
+    return {
+      mode: "block",
+      index: idx,
+      value: target.raw.replace(/\n+$/, ""),
+      editorKind: "table",
+      tableState: parsedTable,
+      tableRawMode: false,
+      focusCell: focusCell ?? null
+    };
+  }
+
+  const mermaidDef = extractMermaidDef(target.raw);
+  if (mermaidDef !== null) {
+    return {
+      mode: "block",
+      index: idx,
+      value: mermaidDef,
+      editorKind: "mermaid"
+    };
+  }
+
+  return {
+    mode: "block",
+    index: idx,
+    value: target.raw.replace(/\n+$/, ""),
+    editorKind: "text"
+  };
+}
