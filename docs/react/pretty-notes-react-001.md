@@ -115,6 +115,8 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 - `root/react-launcher-card.js` — standalone card module (zero imports from `pretty-notes/` or `shared/`, zero nested boxes, inline monochrome SVG icons separated from text by whitespace) rendering **Pretty notes React** (`"The new version, with layouts, templates and a phone shell."`) linked to `/pretty-notes-react/` with `rel="noopener"` using the same `.app-card` markup and styles as existing launcher entries.
 - `root/launcher.js` — inserts `renderReactLauncherCard()` immediately after the vanilla `Pretty notes` card in `#appsGrid` while keeping `shared/js/app-registry.js`, the vanilla card, and the `Flashcards` card unchanged.
 
-## Remaining Work (Next Milestones)
+## Completed Polish & Hardware Follow-ups
 
-- Final polish pass across the React app (not started).
+- Final polish pass completed across desktop and phone viewports (light/dark themes, frosted-glass island legibility and `will-change` cleanup, GPU-composited `scaleX` progress/hold-to-delete bars, hover gating on `.pnr-mmd-dl`, reduced-motion-safe toast entrances, `EmptyNotePrompt` single-row layout, dark-mode destructive confirm contrast using `text-[var(--pnr-on)]`, flat Settings confirmations without `border-l-2`, sentence-case layout labels, stronger keyboard focus rings, single footer Settings button on `PhoneNotesScreen`, and readable phone table preview column widths).
+- All dated plan files have been removed (none remain in the repository).
+- Real-device checks still recommended outside headless emulation: physical iOS/Android touch gestures (edge swipe back, pull-to-create, sheet dismiss, safe areas, software keyboard resize) and live WebGPU hardware inference/Laya router downloads.

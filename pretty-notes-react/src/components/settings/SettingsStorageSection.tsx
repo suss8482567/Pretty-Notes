@@ -291,7 +291,7 @@ export function SettingsStorageSection({
         </div>
 
         {confirmScope === "notes" && (
-          <div className="mt-3 pl-4 border-l-2 border-err/50 py-1 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-3 rounded-lg bg-err-soft/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[13px] text-ink">
               Remove all saved notes and custom templates? An Undo toast lets you restore immediately.
             </p>
@@ -306,7 +306,7 @@ export function SettingsStorageSection({
               <button
                 type="button"
                 onClick={handleConfirmClearNotes}
-                className="h-8 px-3 rounded-lg bg-err text-white text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-err text-[var(--pnr-on)] text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
               >
                 Confirm clear notes
               </button>
@@ -315,7 +315,7 @@ export function SettingsStorageSection({
         )}
 
         {confirmScope === "settings" && (
-          <div className="mt-3 pl-4 border-l-2 border-err/50 py-1 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-3 rounded-lg bg-err-soft/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[13px] text-ink">
               Reset appearance, AI backend, Laya router, provider API keys, and notification logs? Notes stay intact.
             </p>
@@ -330,7 +330,7 @@ export function SettingsStorageSection({
               <button
                 type="button"
                 onClick={handleConfirmResetSettings}
-                className="h-8 px-3 rounded-lg bg-err text-white text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-err text-[var(--pnr-on)] text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
               >
                 Confirm reset settings
               </button>

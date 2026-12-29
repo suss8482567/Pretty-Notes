@@ -359,7 +359,7 @@ export function SettingsAiBackendSection({ onStorageMutated }: { onStorageMutate
           <span className="text-[12px] text-muted tabular-nums">{lastErrorLabel}</span>
         </summary>
 
-        <div className="mt-3 pl-4 border-l-2 border-line grid gap-3">
+        <div className="mt-3 pl-5 grid gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

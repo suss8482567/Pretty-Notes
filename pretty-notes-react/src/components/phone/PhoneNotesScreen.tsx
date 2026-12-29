@@ -75,15 +75,6 @@ export function PhoneNotesScreen({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={onOpenSettings}
-            aria-label="Open settings"
-            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-full text-muted hover:text-ink transition-colors cursor-pointer"
-          >
-            <Icon name="settings" className="w-5 h-5" />
-          </button>
-
-          <button
-            type="button"
             onClick={onNewNote}
             aria-label="New note"
             className="h-10 px-3.5 rounded-full bg-accent text-accent-ink text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
@@ -107,7 +98,7 @@ export function PhoneNotesScreen({
             onChange={e => setQuery(e.target.value)}
             placeholder="Search notes…"
             aria-label="Search notes"
-            className="w-full h-11 pl-10 pr-9 rounded-xl bg-panel border border-line text-[16px] text-ink placeholder:text-muted focus:outline-none focus:ring-1 focus:ring-accent"
+            className="w-full h-11 pl-10 pr-9 rounded-xl bg-panel border border-line text-[16px] text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/60 focus:border-accent"
           />
           {query && (
             <button

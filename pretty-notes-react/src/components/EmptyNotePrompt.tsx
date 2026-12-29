@@ -12,7 +12,7 @@ export function EmptyNotePrompt({
   onInsertTable?: () => void;
 }) {
   return (
-    <div className="py-16 max-w-lg">
+    <div className="py-16 max-w-2xl">
       <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink">
         Start a fresh note
       </h1>

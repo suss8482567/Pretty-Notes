@@ -41,7 +41,7 @@ export function LayoutBar({
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <label
             htmlFor="pnr-layout-select"
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-muted uppercase whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted whitespace-nowrap"
           >
             <Icon name="layout" className="w-3.5 h-3.5 text-muted" />
             <span>Layout</span>
@@ -53,7 +53,7 @@ export function LayoutBar({
             disabled={busy}
             value={activeLayoutId}
             onChange={e => onSelectLayout(e.target.value)}
-            className="h-8 pl-2.5 pr-7 rounded-lg border border-line bg-canvas text-[13px] font-medium text-ink focus:outline-none focus:ring-1 focus:ring-accent cursor-pointer disabled:opacity-55"
+            className="h-8 pl-2.5 pr-7 rounded-lg border border-line bg-canvas text-[13px] font-medium text-ink focus:outline-none focus:ring-2 focus:ring-accent/60 focus:border-accent cursor-pointer disabled:opacity-55"
           >
             <option value="plain">Plain</option>
             {LAYOUTS.map(layout => (

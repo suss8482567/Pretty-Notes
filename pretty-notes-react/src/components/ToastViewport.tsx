@@ -38,7 +38,7 @@ export function ToastViewport() {
                 onMouseLeave={() => resumeToast(toast.id)}
                 onFocus={() => pauseToast(toast.id)}
                 onBlur={() => resumeToast(toast.id)}
-                className="pointer-events-auto pnr-glass-panel rounded-xl px-4 py-3 flex items-start gap-2.5 text-[13.5px] text-ink"
+                className="pnr-toast-item pointer-events-auto pnr-glass-panel rounded-xl px-4 py-3 flex items-start gap-2.5 text-[13.5px] text-ink"
               >
                 <Icon name={meta.icon} className={`w-4 h-4 mt-0.5 ${meta.colorClass}`} />
                 <div className="flex-1 min-w-0">

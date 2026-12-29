@@ -4,7 +4,6 @@
   transition:
     transform 240ms var(--pnr-ease-out),
     opacity 200ms var(--pnr-ease-out);
-  will-change: transform, opacity;
 }
 
 .pnr-top-islands[data-hidden="true"] {
@@ -17,7 +16,6 @@
   transition:
     transform 240ms var(--pnr-ease-out),
     opacity 200ms var(--pnr-ease-out);
-  will-change: transform, opacity;
 }
 
 .pnr-bottom-dock[data-hidden="true"] {
@@ -190,6 +188,15 @@
   textarea,
   select {
     font-size: max(16px, 1em);
+  }
+
+  /* Keep mobile table preview columns legible with horizontal scroll */
+  .pnr-table-scroll th {
+    white-space: nowrap;
+  }
+
+  .pnr-table-scroll td {
+    min-width: 112px;
   }
 
   /* Bottom clearance above floating dock for diff review */

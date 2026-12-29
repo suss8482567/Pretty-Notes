@@ -71,7 +71,7 @@ function OllamaSetupGuide({ baseUrl }: { baseUrl: string }) {
         </span>
       </summary>
 
-      <div className="mt-2.5 pl-4 border-l-2 border-line grid gap-2.5 text-[12.5px] text-muted">
+      <div className="mt-2.5 pl-5 grid gap-2.5 text-[12.5px] text-muted">
         {httpsLocal && (
           <p className="text-warn" role="note">
             This page is served over HTTPS. Try <code className="font-mono text-[11.5px]">http://127.0.0.1:11434/v1</code> if <code className="font-mono text-[11.5px]">localhost</code> fails, and allow Local Network Access when prompted.

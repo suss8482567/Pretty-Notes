@@ -75,8 +75,8 @@
 
   /* Flat frosted glass fills (no gradients, literal blur for Safari compatibility) */
   --glass-bg: light-dark(
-    color-mix(in oklab, var(--pnr-panel) 62%, transparent),
-    color-mix(in oklab, var(--pnr-panel2) 58%, transparent)
+    color-mix(in oklab, var(--pnr-panel) 80%, transparent),
+    color-mix(in oklab, var(--pnr-panel2) 78%, transparent)
   );
   --glass-bar-bg: light-dark(
     color-mix(in oklab, var(--pnr-bg) 78%, transparent),
@@ -448,9 +448,11 @@
   cursor: pointer;
 }
 
-.pnr-mmd-dl:hover {
-  color: var(--pnr-ink);
-  background: var(--pnr-panel-hover);
+@media (hover: hover) and (pointer: fine) {
+  .pnr-mmd-dl:hover {
+    color: var(--pnr-ink);
+    background: var(--pnr-panel-hover);
+  }
 }
 
 .pnr-mmd-err {
@@ -564,14 +566,34 @@ dialog::backdrop {
   }
 }
 
+.pnr-toast-item {
+  transition: opacity 200ms var(--pnr-ease-out), transform 200ms var(--pnr-ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pnr-popover-enter {
     transition: none;
+  }
+  .pnr-toast-item {
+    transition: opacity 150ms ease-out;
+  }
+  @starting-style {
+    .pnr-toast-item {
+      transform: none;
+    }
   }
 }
 
 :root[data-motion="reduced"] .pnr-popover-enter {
   transition: none;
+}
+
+:root[data-motion="reduced"] .pnr-toast-item {
+  transition: opacity 150ms ease-out;
 }
 
 .no-scrollbar {

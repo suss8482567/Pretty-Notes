@@ -82,7 +82,7 @@ Read the matching doc before changing a feature. Keep detailed facts in `docs/`,
 - **Motion & transitions**: View Transitions, CSS `@starting-style`, WAAPI height/row/checkbox animations, swipe settles, and reduced motion. See [docs/ui/motion-and-transitions-001.md](docs/ui/motion-and-transitions-001.md).
 - **Design & components**: palettes, typography, icons, flattened chrome, mobile action island and formatting dock, shared controls, and dialogs. See [docs/ui/design-and-components-001.md](docs/ui/design-and-components-001.md).
 - **Storage & settings**: `localStorage` keys, note persistence, appearance sync, notification prefs, and storage inspector. See [docs/data/storage-and-settings-001.md](docs/data/storage-and-settings-001.md).
-- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, desktop shell (`> 820px`), phone shell (`<= 820px`), integrated Settings panel (with JSON backup/restore), desktop subject layout grid, AI bar, diff review, visual builders, templates dialog, and workspace launcher card (`/`) are ready. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
+- **Pretty notes React**: isolated React 19 + TS + Tailwind v4 rewrite side by side with the untouched vanilla app; core, typed stores, desktop shell (`> 820px`), phone shell (`<= 820px`), integrated Settings panel (with JSON backup/restore), desktop subject layout grid, AI bar, diff review, visual builders, templates dialog, workspace launcher card (`/`), and final polish pass are complete. See [docs/react/pretty-notes-react-001.md](docs/react/pretty-notes-react-001.md).
 
 ---
 

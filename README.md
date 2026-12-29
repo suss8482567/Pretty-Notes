@@ -1,4 +1,4 @@
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 # Pretty notes
 
@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000 to see the workspace, or http://localhost:3000/pretty-notes/ for the notes app.
+Then open http://localhost:3000 to see the workspace, http://localhost:3000/pretty-notes/ for the vanilla notes app, or http://localhost:3000/pretty-notes-react/ for the React rewrite.
 
 Other scripts:
 
@@ -51,7 +51,7 @@ If no local model is available, connect an external provider in Global Settings.
 
 - `index.html`, `root/` — workspace apps page and Global Settings.
 - `pretty-notes/` — the notes app: editor logic, styles, and tests.
-- `pretty-notes-react/` — standalone React 19, TypeScript, and Tailwind v4 rewrite (core, state stores, desktop shell, AI action bar, streaming diff review, result panel, and selection menu ready; visual editors, layouts, settings, and mobile view pending).
+- `pretty-notes-react/` — standalone React 19, TypeScript, and Tailwind v4 rewrite (core, state stores, desktop shell, phone shell, integrated Settings with JSON backup/restore, subject layouts, templates dialog, visual table and Mermaid builders, AI action bar, streaming diff review, result panel, and selection menu).
 - `shared/` — shared AI runtime, storage, theme, notifications, icons, and styles.
 - `docs/` — detailed notes on how features work (written for agents and maintainers).
 - `AGENTS.md` — short guide for agents. `CHANGELOG.md` — dated list of notable changes.

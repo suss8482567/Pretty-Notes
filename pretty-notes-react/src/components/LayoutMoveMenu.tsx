@@ -108,7 +108,7 @@ export function LayoutMoveMenu({
       }
       className="pnr-glass-panel pnr-popover-enter fixed min-w-[188px] max-w-[260px] rounded-xl p-1.5 z-50 flex flex-col gap-0.5"
     >
-      <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted select-none">
+      <div className="px-2.5 py-1 text-[12px] font-medium text-muted select-none">
         Move section to
       </div>
       {targets.map((box, idx) => (
@@ -124,7 +124,7 @@ export function LayoutMoveMenu({
             onSelectBox(box.id);
             onClose();
           }}
-          className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-panel-hover focus:bg-panel-hover focus:outline-none inline-flex items-center gap-2 transition-colors cursor-pointer"
+          className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg text-left text-[13px] font-medium text-ink hover:bg-panel-hover focus:bg-panel-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 inline-flex items-center gap-2 transition-colors cursor-pointer"
         >
           <Icon name="arrowRight" className="w-3.5 h-3.5 text-muted shrink-0" />
           <span className="truncate">{box.name}</span>

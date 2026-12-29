@@ -146,8 +146,8 @@ export function AiActionBar({
                 className="w-28 h-1 rounded-full bg-panel-hover overflow-hidden shrink-0 hidden sm:block"
               >
                 <div
-                  className="h-full bg-accent transition-[width] duration-150"
-                  style={{ width: `${Math.max(4, Math.min(100, task.progress))}%` }}
+                  className="h-full w-full bg-accent origin-left transition-transform duration-150 ease-[var(--pnr-ease-out)]"
+                  style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, task.progress / 100))})` }}
                 />
               </div>
             )}
@@ -229,7 +229,7 @@ export function AiActionBar({
                         setPolishOpen(false);
                         onRunAction(tone.id);
                       }}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-panel-hover focus:bg-panel-hover focus:outline-none transition-colors flex flex-col gap-0.5 cursor-pointer"
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-panel-hover focus:bg-panel-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:-outline-offset-2 transition-colors flex flex-col gap-0.5 cursor-pointer"
                     >
                       <span className="text-[13px] font-medium text-ink leading-snug">
                         {tone.label}

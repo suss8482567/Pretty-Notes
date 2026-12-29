@@ -334,8 +334,8 @@ export function PhoneNoteActionsSheet({
           >
             <span
               aria-hidden="true"
-              className={`absolute inset-y-0 left-0 bg-err/20 transition-[width] ${
-                holding ? "w-full duration-950 ease-linear" : "w-0 duration-150"
+              className={`absolute inset-0 bg-err/20 origin-left transition-transform ${
+                holding ? "scale-x-100 duration-950 ease-linear" : "scale-x-0 duration-150 ease-[var(--pnr-ease-out)]"
               }`}
             />
             <Icon name="trash" className="w-4 h-4 relative z-10" />
