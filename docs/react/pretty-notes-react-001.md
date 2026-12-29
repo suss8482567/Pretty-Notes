@@ -20,7 +20,7 @@ Last updated: 2026-12-29
 All modules stay under the 500-line ceiling (targeting under 350 lines) and separate pure logic from runtime/storage orchestration:
 
 - `data/` — `html.ts` (canonical `escapeHtml` + bounded `createLruCache`), `samples.ts`, `templates.ts`, `toast-deck.ts`.
-- `storage/` — `keys.ts`, `preferences.ts`, `adapter.ts` (includes `createDebouncedSaver` with `flush()`), `notes.ts`, `inspector.ts`.
+- `storage/` — `keys.ts`, `preferences.ts`, `adapter.ts` (includes `createDebouncedSaver` with `flush()`), `notes.ts`, `inspector.ts`, `backup.ts` (JSON backup serialize/validate/merge and workspace clear helpers).
 - `ai/` — `constants.ts`, `laya-config.ts`, `laya-router.ts`, `ollama-config.ts`, `streaming.ts`, `webgpu-report.ts`, `webgpu-diagnostics.ts`, `webgpu-capture.ts`, `openai-compat.ts`, `routing.ts`, `runtime.ts`.
 - `diff/` — `repair.ts` (`Uint32Array` LCS alignment), `summary.ts`, `selection-range.ts`.
 - `editor/` — `table-editing.ts`, `list-editing.ts`, `markdown-blocks.ts`, `rich-html.ts`, `rich-document.ts`, `slash-registry.ts`, `slash-commands.ts`, `mermaid-pie-mindmap.ts`, `mermaid-flowchart.ts`, `mermaid-builder.ts`, `mermaid-theme.ts`, `preview.ts` (bundled `marked`/`dompurify`/`mermaid` + LRU SVG cache).
@@ -39,20 +39,20 @@ All modules stay under the 500-line ceiling (targeting under 350 lines) and sepa
 
 Four typed React Context providers reuse the existing `pn_*` `localStorage` keys with zero imports from `pretty-notes/` or `shared/`:
 
-- `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen) and listens to `storage` / `pageshow`.
-- `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
-- `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes` (including optional `layout`, `layoutAssignments`, and `layoutHeaderLabels`), `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, `updateNoteLayout` with lossless Plain reset, duplicate, export, delete with **Undo Delete**, and sample presets.
+- `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen), supports `reloadFromStorage()`, and listens to `storage` / `pageshow`.
+- `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), supports `reloadFromStorage()`, manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
+- `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes` (including optional `layout`, `layoutAssignments`, and `layoutHeaderLabels`), `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, `updateNoteLayout` with lossless Plain reset, duplicate, export, delete with **Undo Delete**, `importNotesBackup()`, `clearNotesData()` with **Undo**, `reloadFromStorage()`, and sample presets.
 - `layout-actions.ts` — `hasUsableWebGpuAdapter()` probe, `runApplyLayout()`, `buildNewLayoutNotePatch()`, `runSuggestLayout()`, and `runMatchLayoutsForDialog()` with fast adapter checks and normal `AI unavailable` WebGPU failure capture.
-- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, passes active note layout into `executeAiAction` (`template` prompt), orchestrates streaming AI runs via `ai-runner.ts` and abortable Laya Auto cleanup (`raceWithAbort`) via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-verifies selection scope against the fresh committed body before starting a run (`Could not match selection`) and before Accept, merges Auto cleanup decisions without overwriting user toggles, supports stopping a running Auto cleanup in place, and matches vanilla error toasts with **Open Settings**.
+- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, supports `reloadFromStorage()` and in-app `openSettings(sectionId?)` (`pnr:open-settings`), passes active note layout into `executeAiAction` (`template` prompt), orchestrates streaming AI runs via `ai-runner.ts` and abortable Laya Auto cleanup (`raceWithAbort`) via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-verifies selection scope against the fresh committed body before starting a run (`Could not match selection`) and before Accept, merges Auto cleanup decisions without overwriting user toggles, supports stopping a running Auto cleanup in place, and matches vanilla error toasts with **Open Settings**.
 - `note-helpers.ts` — pure helpers for note filtering, safe `.md` export filenames, note stepping, and toolbar syntax wrapping/unwrapping.
 
 ## Desktop Shell (`pretty-notes-react/src/components/`)
 
 For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on narrower screens):
 
-- `DesktopShell.tsx` — composes the workspace with `Ctrl/Cmd+\` (toggle rail), `Ctrl/Cmd+K` (focus search), and `Alt+ArrowUp/Down` (step notes).
+- `DesktopShell.tsx` & `selection-clipboard.ts` — composes the workspace and integrated desktop Settings view (`useSettingsRoute`) with `Ctrl/Cmd+\` (toggle rail), `Ctrl/Cmd+K` (focus search), and `Alt+ArrowUp/Down` (step notes).
 - `NotesRail.tsx` — collapsible flat glass library rail with search, note rows (inline Duplicate/Export/Delete), empty search state, and footer links (`Workspace`, `Vanilla`).
-- `TopBar.tsx` — aligned `60px` (density-aware) header with sidebar toggle, click-to-rename note title, unboxed `words · min read · updated` metadata, **Samples**, **Duplicate**, **Export**, **Delete**, and light/dark toggle.
+- `TopBar.tsx` — aligned `60px` (density-aware) header with sidebar toggle, click-to-rename note title, unboxed `words · min read · updated` metadata, **Samples**, **Duplicate**, **Export**, **Delete**, **Settings**, and light/dark toggle.
 - `FormattingToolbar.tsx` — aligned `44px` grouped Markdown toolbar with `pointerdown` focus preservation, roving arrow focus, and **Done** while editing.
 - `BlockEditor.tsx` & `MarkdownBlockView.tsx` — click-to-edit lossless Markdown block editor with direct task-checkbox toggling, list Enter/Backspace/Tab shortcuts, interactive visual Table and Mermaid editing, safe Mermaid SVG rendering + **Download SVG**, and outside-click/Escape commit.
 - `SharedTableEditor.tsx` & `TablePhoneCard.tsx` — shared desktop/phone visual table grid (`Tab`/`Enter`/`ArrowUp`/`ArrowDown` cell navigation, column alignment cycle, add/remove rows and columns, **Markdown** <-> **Visual grid** toggle with syntax alert, **Done**) plus phone card preview wrapper.
@@ -61,7 +61,8 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 - `SubjectLayoutGrid.tsx`, `LayoutSectionCard.tsx`, `LayoutMoveMenu.tsx`, & `layout-grid-helpers.ts` — 3-column CSS Grid (`#pnr-layout-grid`, collapsing to 1 column under `979px`, hidden `<= 820px`), equal-height boxes with bottom-aligned actions, HTML5 drag-and-drop between boxes in **Edit boxes** mode, accessible **Move** menu for keyboard/touch, inline section heading + Markdown editing (`Esc` cancels, `Ctrl/Cmd+Enter` or **Done** saves and migrates section key maps), header rule selector (`Auto` / `Title` / `Date` / `Course` / `Topic` / `Other`), **Add section** for empty boxes, View Transitions between Plain and laid-out notes, and shared `prose-effects.ts` for horizontal tables, interactive checkboxes, and Mermaid SVG export.
 - `SlashMenu.tsx` — flat frosted-glass command popover positioned near the active textarea with live filtering, recent ranking, and keyboard navigation.
 - `SampleNotesDialog.tsx` — native `<dialog>` gallery with downward-fading previews and **Open in new note** toggle.
-- `TemplatesDialog.tsx` & `LayoutTemplatesSection.tsx` — native `<dialog>` featuring the six **Subject layouts** (**Suggest match** with rule + Laya fallback and normal `AI unavailable` error toast, **Apply to note**, **New note**) above built-in and custom templates (`pn_custom_templates`).
+- `TemplatesDialog.tsx` & `LayoutTemplatesSection.tsx` — native `<dialog>` featuring the six **Subject layouts** (**Suggest match** with rule + Laya fallback and normal `AI unavailable` error toast opening integrated Settings, **Apply to note**, **New note**) above built-in and custom templates (`pn_custom_templates`).
+- `settings/` (`SettingsPanel.tsx`, `settings-nav.ts`, `use-settings-route.ts`, `SettingsAppearanceSection.tsx`, `SettingsAiBackendSection.tsx`, `SettingsProvidersSection.tsx`, `SettingsNotificationsSection.tsx`, `SettingsStorageSection.tsx`, `SettingsBackupSection.tsx`) — single unified desktop Settings view (`#settings`, `#sec-*`, zero nested boxes) with sticky jump navigation and scroll-spy covering Appearance (theme, density, typography, prose width, motion, transparency), AI backend (default WebGPU/external backend, Laya Router configuration, on-demand WebGPU diagnostics), Providers (OpenRouter, Groq, Ollama, llama.cpp base URLs, `/models` fetch + Ollama CORS/Local Network guide, API keys stored strictly in browser `localStorage` with Show/Hide toggle), Notifications (delivery preferences + Activity Log), Storage and models (WebGPU cache inspection, `localStorage` inspector, inline two-step clear data with Undo), and Backup and restore (JSON export and validated merge/replace import with Undo and normal error toasts).
 - `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
 - `icons.tsx` — standalone monochrome 24×24 SVG icon component.
 
@@ -71,7 +72,7 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 
 ## Unit Tests
 
-Eight test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
+Nine test suites live in `pretty-notes-react/tests/` and run with Node's built-in test runner via `tsx --test`:
 
 - `storage-and-prefs.test.ts`
 - `ai-core.test.ts`
@@ -81,6 +82,7 @@ Eight test suites live in `pretty-notes-react/tests/` and run with Node's built-
 - `state-helpers.test.ts`
 - `ai-prompts-and-runner.test.ts`
 - `templates.test.ts`
+- `settings-and-backup.test.ts`
 
 ## AI UX & Selection Toolbox
 
@@ -94,10 +96,9 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 - `CustomPromptDialog.tsx` — native `<dialog closedby="any">` with starter prompts and `Ctrl/Cmd+Enter` submit.
 - `SelectionToolbox.tsx` — desktop right-click vertical frosted-glass context menu (`role="menu"`) with **Pretty**, **Polish**, **Proofread** (selection-scoped), **Copy**, **Cut** (editable only), **Paste** (editable only), **Select all**, **Browser menu** (12s native bypass; `Shift+Right-click` also bypasses), and full keyboard navigation.
 - Block & slash commits — `BlockEditor.tsx` synchronously commits block edits (via `lastCommittedRef`, single slash strip) before slash AI commands run and passes exact `sourceStart`/`sourceEnd` offsets from `computeTextareaSelectionOffsets()` for textarea selections.
-- Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** (`../#settings`) and keep WebGPU diagnostic details inside Activity Log only.
+- Error toasts — keep vanilla titles (`AI unavailable`, `Auto cleanup unavailable`) with **Open Settings** navigating directly to the integrated desktop Settings panel (`#sec-ai-backend`) and keep WebGPU diagnostic details inside Activity Log only.
 
 ## Remaining Work (Next Milestones)
 
-- Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
 - Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`, wiring `TablePhoneCard` and `MermaidPhoneCard`).
 - Minimal **Pretty notes React** launcher card in `root/`.

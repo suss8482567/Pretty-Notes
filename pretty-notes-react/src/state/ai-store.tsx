@@ -69,6 +69,8 @@ export interface AiContextValue {
   closeResultPanel: () => void;
   insertResultIntoNote: () => void;
   replaceNoteWithResult: () => void;
+  openSettings: (sectionId?: string) => void;
+  reloadFromStorage: () => void;
 }
 
 const AiContext = createContext<AiContextValue | null>(null);
@@ -165,8 +167,16 @@ export function AiProvider({ children }: { children: ReactNode }) {
     saveJSON(GLOBAL_KEYS.layaConfig, next);
   }, []);
 
-  const openSettings = useCallback(() => {
-    window.location.href = "../#settings";
+  const reloadFromStorage = useCallback(() => {
+    setProviders(loadProvidersState());
+    setSelectedBackendState(loadSelectedBackend());
+    setLayaConfig(loadLayaConfigState());
+  }, []);
+
+  const openSettings = useCallback((sectionId?: string) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("pnr:open-settings", { detail: { section: sectionId } }));
+    }
   }, []);
 
   const applyWithUndo = useCallback(
@@ -452,8 +462,8 @@ export function AiProvider({ children }: { children: ReactNode }) {
   }, [providers, selectedBackend]);
 
   const value = useMemo<AiContextValue>(
-    () => ({ providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult }),
-    [providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult]
+    () => ({ providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult, openSettings, reloadFromStorage }),
+    [providers, selectedBackend, backendLabel, layaConfig, task, review, reviewView, resultPanel, isAiAvailable, setSelectedBackend, updateProvider, updateLayaConfig, resetLayaConfig, runAiAction, cancelTask, setFlagChoice, toggleFallbackDraft, setKeepCase, toggleShowAllFlags, runAutoCleanup, acceptReview, discardReview, undoLastAiEdit, closeResultPanel, insertResultIntoNote, replaceNoteWithResult, openSettings, reloadFromStorage]
   );
 
   return <AiContext.Provider value={value}>{children}</AiContext.Provider>;

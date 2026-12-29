@@ -15,6 +15,12 @@ import {
   loadCustomTemplatesState,
   loadNotesState
 } from "../core/storage/notes.ts";
+import {
+  clearWorkspaceStorage,
+  mergeImportedNotes,
+  parseNotesBackupJson
+} from "../core/storage/backup.ts";
+import type { BackupImportMode } from "../core/storage/backup.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
 import { isLayoutId } from "../core/layouts/config.ts";
 import { useNotifications } from "./notifications-store.tsx";
@@ -51,6 +57,9 @@ export interface NotesContextValue {
   setTestTextNewNote: (enabled: boolean) => void;
   saveCustomTemplate: (name: string, body: string, desc?: string) => CustomTemplate;
   deleteCustomTemplate: (templateId: string) => void;
+  importNotesBackup: (rawText: string, mode: BackupImportMode) => boolean;
+  clearNotesData: () => void;
+  reloadFromStorage: () => void;
   flushSaves: () => void;
 }
 
@@ -360,6 +369,117 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [notify]
   );
 
+  const reloadFromStorage = useCallback(() => {
+    saverRef.current.cancel();
+    const reloaded = loadNotesState();
+    notesRef.current = reloaded.notes;
+    setNotes(reloaded.notes);
+    setActiveNoteId(reloaded.activeNoteId);
+    setCustomTemplates(loadCustomTemplatesState());
+    setTestTextNewNoteState(Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, true)));
+  }, []);
+
+  const importNotesBackup = useCallback(
+    (rawText: string, mode: BackupImportMode): boolean => {
+      flushSaves();
+      const parsed = parseNotesBackupJson(rawText);
+      if (!parsed.ok) {
+        notify({ level: "error", title: "Import failed", message: parsed.error });
+        return false;
+      }
+
+      const prevSnapshot = {
+        notes: structuredClone(notesRef.current),
+        activeId: activeNoteId,
+        templates: structuredClone(customTemplates)
+      };
+
+      const merged = mergeImportedNotes({
+        existingNotes: notesRef.current,
+        importedNotes: parsed.notes,
+        importedActiveId: parsed.activeNoteId,
+        mode
+      });
+
+      notesRef.current = merged.notes;
+      setNotes(merged.notes);
+      setActiveNoteId(merged.activeNoteId);
+      persistNotesNow(merged.notes);
+      saveJSON(NOTE_KEYS.activeId, merged.activeNoteId);
+
+      if (parsed.customTemplates && parsed.customTemplates.length > 0) {
+        const nextTemplates =
+          mode === "replace"
+            ? parsed.customTemplates
+            : [
+                ...parsed.customTemplates.filter(t => !customTemplates.some(ex => ex.id === t.id)),
+                ...customTemplates
+              ];
+        setCustomTemplates(nextTemplates);
+        saveJSON(NOTE_KEYS.customTemplates, nextTemplates);
+      }
+
+      notify({
+        level: "success",
+        title: "Notes imported",
+        message: `${mode === "replace" ? "Restored" : "Imported"} ${merged.importedCount} note${merged.importedCount === 1 ? "" : "s"}.`,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            notesRef.current = prevSnapshot.notes;
+            setNotes(prevSnapshot.notes);
+            setActiveNoteId(prevSnapshot.activeId);
+            persistNotesNow(prevSnapshot.notes);
+            saveJSON(NOTE_KEYS.activeId, prevSnapshot.activeId);
+            setCustomTemplates(prevSnapshot.templates);
+            saveJSON(NOTE_KEYS.customTemplates, prevSnapshot.templates);
+            notify({ level: "info", message: "Restored previous notes library." });
+          }
+        }
+      });
+      return true;
+    },
+    [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow]
+  );
+
+  const clearNotesData = useCallback(() => {
+    flushSaves();
+    const prevSnapshot = {
+      notes: structuredClone(notesRef.current),
+      activeId: activeNoteId,
+      templates: structuredClone(customTemplates)
+    };
+    clearWorkspaceStorage(typeof localStorage !== "undefined" ? localStorage : undefined, "notes");
+    const blankNote: NoteRecord = { id: generateId(), body: "", updatedAt: Date.now() };
+    const nextNotes = [blankNote];
+    notesRef.current = nextNotes;
+    setNotes(nextNotes);
+    setActiveNoteId(blankNote.id);
+    setCustomTemplates([]);
+    setTestTextNewNoteState(true);
+    persistNotesNow(nextNotes);
+    saveJSON(NOTE_KEYS.activeId, blankNote.id);
+
+    notify({
+      level: "warning",
+      title: "Notes cleared",
+      message: "Removed saved notes and custom templates from this browser.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          notesRef.current = prevSnapshot.notes;
+          setNotes(prevSnapshot.notes);
+          setActiveNoteId(prevSnapshot.activeId);
+          setCustomTemplates(prevSnapshot.templates);
+          persistNotesNow(prevSnapshot.notes);
+          saveJSON(NOTE_KEYS.activeId, prevSnapshot.activeId);
+          saveJSON(NOTE_KEYS.customTemplates, prevSnapshot.templates);
+          notify({ level: "info", message: "Restored cleared notes and templates." });
+        }
+      }
+    });
+  }, [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow]);
+
   const activeNote = useMemo(
     () => notes.find(n => n.id === activeNoteId) ?? notes[0],
     [notes, activeNoteId]
@@ -385,6 +505,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setTestTextNewNote,
       saveCustomTemplate,
       deleteCustomTemplate,
+      importNotesBackup,
+      clearNotesData,
+      reloadFromStorage,
       flushSaves
     }),
     [
@@ -405,6 +528,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setTestTextNewNote,
       saveCustomTemplate,
       deleteCustomTemplate,
+      importNotesBackup,
+      clearNotesData,
+      reloadFromStorage,
       flushSaves
     ]
   );

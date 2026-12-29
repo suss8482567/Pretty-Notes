@@ -3,7 +3,7 @@ import { formatAiError } from "../core/ai/runtime.ts";
 import { LAYOUTS } from "../core/layouts/config.ts";
 import type { LayoutConfig } from "../core/layouts/config.ts";
 import type { SuggestLayoutResult } from "../core/layouts/suggest.ts";
-import { runMatchLayoutsForDialog, useNotes, useNotifications } from "../state/index.ts";
+import { runMatchLayoutsForDialog, useAi, useNotes, useNotifications } from "../state/index.ts";
 import { Icon } from "./icons.tsx";
 
 interface LayoutTemplatesSectionProps {
@@ -33,6 +33,7 @@ export function LayoutTemplatesSection({
 }: LayoutTemplatesSectionProps) {
   const { activeNote } = useNotes();
   const { notify } = useNotifications();
+  const { openSettings } = useAi();
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<SuggestLayoutResult | null>(null);
 
@@ -65,7 +66,8 @@ export function LayoutTemplatesSection({
           action: {
             label: "Open Settings",
             onClick: () => {
-              window.location.href = "../#settings";
+              onClose();
+              openSettings("sec-ai-backend");
             }
           }
         });

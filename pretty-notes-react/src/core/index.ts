@@ -8,6 +8,7 @@ export * from "./storage/adapter.ts";
 export * from "./storage/preferences.ts";
 export * from "./storage/notes.ts";
 export * from "./storage/inspector.ts";
+export * from "./storage/backup.ts";
 
 export * from "./ai/constants.ts";
 export * from "./ai/laya-config.ts";

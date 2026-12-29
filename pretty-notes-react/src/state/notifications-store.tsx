@@ -68,6 +68,7 @@ export interface NotificationsContextValue {
   updatePrefs: (patch: Partial<NotificationPrefs>) => void;
   clearHistory: () => void;
   setIsEditing: (editing: boolean) => void;
+  reloadFromStorage: () => void;
 }
 
 const MAX_ACTIVE_TOASTS = 6;
@@ -318,6 +319,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
   }, [clearTimer, scheduleTimer]);
 
+  const reloadFromStorage = useCallback(() => {
+    setPrefs(loadNotificationPrefsState());
+    setHistory(loadNotificationHistoryState());
+  }, []);
+
   const value = useMemo<NotificationsContextValue>(
     () => ({
       prefs,
@@ -330,9 +336,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       resumeToast,
       updatePrefs,
       clearHistory,
-      setIsEditing
+      setIsEditing,
+      reloadFromStorage
     }),
-    [prefs, history, toasts, announcement, notify, dismissToast, pauseToast, resumeToast, updatePrefs, clearHistory, setIsEditing]
+    [prefs, history, toasts, announcement, notify, dismissToast, pauseToast, resumeToast, updatePrefs, clearHistory, setIsEditing, reloadFromStorage]
   );
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;

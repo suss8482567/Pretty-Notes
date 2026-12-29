@@ -65,6 +65,7 @@ export interface AppearanceContextValue {
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
   cycleColorScheme: () => void;
+  reloadFromStorage: () => void;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue | null>(null);
@@ -143,6 +144,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     });
   }, [systemPrefersDark]);
 
+  const reloadFromStorage = useCallback(() => {
+    setSystemPrefersDark(readSystemPrefersDark());
+    setAppearance(loadAppearanceState());
+  }, []);
+
   const resolvedScheme = resolveColorScheme(appearance.colorScheme, systemPrefersDark);
   const resolvedIsDark = resolvedScheme === "dark";
   const themeKey = `${appearance.palette}:${resolvedScheme}`;
@@ -156,7 +162,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       resetAppearance,
       toggleSidebar,
       setSidebarOpen,
-      cycleColorScheme
+      cycleColorScheme,
+      reloadFromStorage
     }),
     [
       appearance,
@@ -166,7 +173,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       resetAppearance,
       toggleSidebar,
       setSidebarOpen,
-      cycleColorScheme
+      cycleColorScheme,
+      reloadFromStorage
     ]
   );
 

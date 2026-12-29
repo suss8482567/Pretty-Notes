@@ -32,6 +32,14 @@ import { NotesRail } from "./NotesRail.tsx";
 import { SampleNotesDialog } from "./SampleNotesDialog.tsx";
 import { CLOSED_SELECTION_MENU, SelectionToolbox } from "./SelectionToolbox.tsx";
 import type { SelectionMenuState } from "./SelectionToolbox.tsx";
+import {
+  copySelectionText,
+  cutFromTextarea,
+  pasteIntoTextarea,
+  selectSurfaceContents
+} from "./selection-clipboard.ts";
+import { SettingsPanel } from "./settings/SettingsPanel.tsx";
+import { useSettingsRoute } from "./settings/use-settings-route.ts";
 import { SubjectLayoutGrid } from "./SubjectLayoutGrid.tsx";
 import type { SubjectLayoutGridHandle } from "./SubjectLayoutGrid.tsx";
 import { TemplatesDialog } from "./TemplatesDialog.tsx";
@@ -79,6 +87,21 @@ export function DesktopShell() {
     [isLayoutActive]
   );
 
+  const {
+    settingsOpen,
+    settingsSection,
+    closeSettings,
+    toggleSettings
+  } = useSettingsRoute({
+    onBeforeOpen: () => {
+      getActiveSurface()?.commit();
+      setSelectionMenu(CLOSED_SELECTION_MENU);
+      setSamplesOpen(false);
+      setTemplatesOpen(false);
+      setCustomPromptOpen(false);
+    }
+  });
+
   useEffect(() => {
     setLayoutSuggestion(null);
     setLayoutStatusText("");
@@ -90,18 +113,20 @@ export function DesktopShell() {
       getActiveSurface()?.commit();
       setSelectionMenu(CLOSED_SELECTION_MENU);
       setSelectionScope(null);
+      closeSettings();
       selectNote(noteId);
     },
-    [getActiveSurface, selectNote]
+    [closeSettings, getActiveSurface, selectNote]
   );
 
   const handleCreateNote = useCallback(() => {
     getActiveSurface()?.commit();
     setSelectionMenu(CLOSED_SELECTION_MENU);
     setSelectionScope(null);
+    closeSettings();
     createNote();
     requestAnimationFrame(() => editorRef.current?.focusStart());
-  }, [createNote, getActiveSurface]);
+  }, [closeSettings, createNote, getActiveSurface]);
 
   const handleToolbarCommand = useCallback(
     (cmd: ToolbarCommand) => {
@@ -117,9 +142,10 @@ export function DesktopShell() {
   const handlePickPreset = useCallback(
     (preset: SamplePreset, openInNew: boolean) => {
       getActiveSurface()?.commit();
+      closeSettings();
       applySamplePreset(preset, openInNew);
     },
-    [applySamplePreset, getActiveSurface]
+    [applySamplePreset, closeSettings, getActiveSurface]
   );
 
   const handleInsertTemplate = useCallback(
@@ -297,56 +323,6 @@ export function DesktopShell() {
     [getActiveSurface, isReviewStage]
   );
 
-  const handleMenuCopy = useCallback(async () => {
-    const scope = menuScopeRef.current;
-    const text = scope?.text || window.getSelection?.()?.toString() || "";
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      document.execCommand?.("copy");
-    }
-  }, []);
-
-  const handleMenuCut = useCallback(() => {
-    const ta = getActiveSurface()?.getActiveTextarea();
-    if (!ta) return;
-    ta.focus();
-    document.execCommand?.("cut");
-  }, [getActiveSurface]);
-
-  const handleMenuPaste = useCallback(async () => {
-    const ta = getActiveSurface()?.getActiveTextarea();
-    if (!ta) return;
-    ta.focus();
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        const start = ta.selectionStart ?? ta.value.length;
-        const end = ta.selectionEnd ?? start;
-        ta.setRangeText(text, start, end, "end");
-        ta.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    } catch {
-      notify({ message: "Use Ctrl/Cmd+V to paste here.", level: "info" });
-    }
-  }, [getActiveSurface, notify]);
-
-  const handleMenuSelectAll = useCallback(() => {
-    const ta = getActiveSurface()?.getActiveTextarea();
-    if (ta && document.activeElement === ta) {
-      ta.select();
-      return;
-    }
-    const docEl = document.getElementById(isLayoutActive ? "pnr-layout-grid" : "pnr-note-document");
-    if (!docEl) return;
-    const range = document.createRange();
-    range.selectNodeContents(docEl);
-    const sel = window.getSelection?.();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-  }, [getActiveSurface, isLayoutActive]);
-
   const handleBypassNative = useCallback(() => {
     nativeMenuBypassUntilRef.current = Date.now() + 12_000;
     notify({ message: "Right-click again within 12s for the browser menu.", level: "info" });
@@ -396,60 +372,69 @@ export function DesktopShell() {
         <TopBar
           onOpenSamples={() => setSamplesOpen(true)}
           onOpenTemplates={() => setTemplatesOpen(true)}
+          settingsOpen={settingsOpen}
+          onToggleSettings={toggleSettings}
         />
-        {!isReviewStage && (
-          <FormattingToolbar
-            isEditing={isEditingBlock}
-            onCommand={handleToolbarCommand}
-            onDoneEditing={handleDoneEditing}
-          />
-        )}
 
-        {!isReviewStage && (
-          <LayoutBar
-            activeLayoutId={activeLayoutId}
-            editMode={layoutEditMode}
-            busy={layoutBusy}
-            suggesting={layoutSuggesting}
-            statusText={layoutStatusText}
-            suggestion={layoutSuggestion}
-            onSelectLayout={id => void handleApplyLayout(id)}
-            onToggleEditMode={() => setLayoutEditMode(v => !v)}
-            onSuggestLayout={() => void handleSuggestLayout()}
-            onApplySuggestion={id => void handleApplyLayout(id)}
-            onDismissSuggestion={() => setLayoutSuggestion(null)}
-          />
-        )}
+        {settingsOpen ? (
+          <SettingsPanel initialSection={settingsSection} onClose={closeSettings} />
+        ) : (
+          <>
+            {!isReviewStage && (
+              <FormattingToolbar
+                isEditing={isEditingBlock}
+                onCommand={handleToolbarCommand}
+                onDoneEditing={handleDoneEditing}
+              />
+            )}
 
-        <div className="pnr-editor-surface flex-1 min-h-0 flex flex-col overflow-hidden">
-          {isReviewStage ? (
-            <DiffReviewPanel />
-          ) : isLayoutActive ? (
-            <SubjectLayoutGrid
-              ref={layoutGridRef}
-              layoutId={activeLayoutId}
-              editMode={layoutEditMode}
-              onEditingChange={setIsEditingBlock}
-              onSelectionScopeChange={setSelectionScope}
-            />
-          ) : (
-            <BlockEditor
-              ref={editorRef}
-              onOpenSamples={() => setSamplesOpen(true)}
-              onOpenTemplates={() => setTemplatesOpen(true)}
-              onEditingChange={setIsEditingBlock}
-              onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
-              onSelectionScopeChange={setSelectionScope}
-            />
-          )}
-        </div>
+            {!isReviewStage && (
+              <LayoutBar
+                activeLayoutId={activeLayoutId}
+                editMode={layoutEditMode}
+                busy={layoutBusy}
+                suggesting={layoutSuggesting}
+                statusText={layoutStatusText}
+                suggestion={layoutSuggestion}
+                onSelectLayout={id => void handleApplyLayout(id)}
+                onToggleEditMode={() => setLayoutEditMode(v => !v)}
+                onSuggestLayout={() => void handleSuggestLayout()}
+                onApplySuggestion={id => void handleApplyLayout(id)}
+                onDismissSuggestion={() => setLayoutSuggestion(null)}
+              />
+            )}
 
-        {!isReviewStage && (
-          <AiActionBar
-            selectionScope={selectionScope}
-            onRunAction={action => handleRunAi(action)}
-            onOpenCustomPrompt={() => setCustomPromptOpen(true)}
-          />
+            <div className="pnr-editor-surface flex-1 min-h-0 flex flex-col overflow-hidden">
+              {isReviewStage ? (
+                <DiffReviewPanel />
+              ) : isLayoutActive ? (
+                <SubjectLayoutGrid
+                  ref={layoutGridRef}
+                  layoutId={activeLayoutId}
+                  editMode={layoutEditMode}
+                  onEditingChange={setIsEditingBlock}
+                  onSelectionScopeChange={setSelectionScope}
+                />
+              ) : (
+                <BlockEditor
+                  ref={editorRef}
+                  onOpenSamples={() => setSamplesOpen(true)}
+                  onOpenTemplates={() => setTemplatesOpen(true)}
+                  onEditingChange={setIsEditingBlock}
+                  onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
+                  onSelectionScopeChange={setSelectionScope}
+                />
+              )}
+            </div>
+
+            {!isReviewStage && (
+              <AiActionBar
+                selectionScope={selectionScope}
+                onRunAction={action => handleRunAi(action)}
+                onOpenCustomPrompt={() => setCustomPromptOpen(true)}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -480,10 +465,14 @@ export function DesktopShell() {
         menu={selectionMenu}
         onClose={() => setSelectionMenu(CLOSED_SELECTION_MENU)}
         onRunAi={action => handleRunAi(action, menuScopeRef.current)}
-        onCopy={() => void handleMenuCopy()}
-        onCut={handleMenuCut}
-        onPaste={() => void handleMenuPaste()}
-        onSelectAll={handleMenuSelectAll}
+        onCopy={() => void copySelectionText(menuScopeRef.current)}
+        onCut={() => cutFromTextarea(getActiveSurface()?.getActiveTextarea() ?? null)}
+        onPaste={() =>
+          void pasteIntoTextarea(getActiveSurface()?.getActiveTextarea() ?? null, () => {
+            notify({ message: "Use Ctrl/Cmd+V to paste here.", level: "info" });
+          })
+        }
+        onSelectAll={() => selectSurfaceContents(getActiveSurface()?.getActiveTextarea() ?? null, isLayoutActive)}
         onBypassNative={handleBypassNative}
       />
     </div>

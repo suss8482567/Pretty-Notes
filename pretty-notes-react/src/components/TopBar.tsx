@@ -7,9 +7,16 @@ import { Icon } from "./icons.tsx";
 interface TopBarProps {
   onOpenSamples: () => void;
   onOpenTemplates: () => void;
+  settingsOpen?: boolean;
+  onToggleSettings?: () => void;
 }
 
-export function TopBar({ onOpenSamples, onOpenTemplates }: TopBarProps) {
+export function TopBar({
+  onOpenSamples,
+  onOpenTemplates,
+  settingsOpen = false,
+  onToggleSettings
+}: TopBarProps) {
   const { appearance, resolvedIsDark, toggleSidebar, cycleColorScheme } = useAppearance();
   const { activeNote, duplicateNote, exportNote, deleteNote, updateNoteTitle } = useNotes();
 
@@ -151,6 +158,23 @@ export function TopBar({ onOpenSamples, onOpenTemplates }: TopBarProps) {
         >
           <Icon name={resolvedIsDark ? "sun" : "moon"} className="w-4 h-4" />
         </button>
+
+        {onToggleSettings && (
+          <button
+            type="button"
+            onClick={onToggleSettings}
+            aria-pressed={settingsOpen}
+            aria-label={settingsOpen ? "Close settings" : "Open settings"}
+            className={`h-[var(--control-h)] px-2.5 inline-flex items-center gap-1.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              settingsOpen
+                ? "bg-accent-soft text-accent"
+                : "text-muted hover:text-ink hover:bg-panel-hover"
+            }`}
+          >
+            <Icon name="settings" className="w-4 h-4" />
+            <span>Settings</span>
+          </button>
+        )}
       </div>
     </header>
   );
