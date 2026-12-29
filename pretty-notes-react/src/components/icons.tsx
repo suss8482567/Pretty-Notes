@@ -61,6 +61,8 @@ export type IconName =
   | "alignRight"
   | "arrowUp"
   | "arrowDown"
+  | "arrowRight"
+  | "grip"
   | "refresh"
   | "layout";
 
@@ -429,6 +431,17 @@ const PATHS: Record<IconName, ReactNode> = {
   alignRight: <path d="M4 6h16M10 12h10M6 18h14" />,
   arrowUp: <path d="M12 19V5m-6 6 6-6 6 6" />,
   arrowDown: <path d="M12 5v14m-6-6 6 6 6-6" />,
+  arrowRight: <path d="M5 12h14m-6-6 6 6-6 6" />,
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="6" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="18" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="18" r="1.15" fill="currentColor" stroke="none" />
+    </>
+  ),
   refresh: <><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></>
 };
 

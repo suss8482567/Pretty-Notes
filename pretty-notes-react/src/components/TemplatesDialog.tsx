@@ -6,22 +6,28 @@ import {
   filterTemplates
 } from "../core/data/templates.ts";
 import type { TemplateItem } from "../core/data/templates.ts";
+import { LAYOUTS } from "../core/layouts/config.ts";
 import { deriveTitle } from "../core/storage/notes.ts";
 import { useNotes, useNotifications } from "../state/index.ts";
 import { Icon } from "./icons.tsx";
+import { filterSubjectLayouts, LayoutTemplatesSection } from "./LayoutTemplatesSection.tsx";
 
 interface TemplatesDialogProps {
   open: boolean;
   onClose: () => void;
   onInsertAtCursor: (template: TemplateItem) => void;
   onNewNoteFromTemplate: (template: TemplateItem) => void;
+  onApplyLayoutToNote: (layoutId: string) => void;
+  onNewLayoutNote: (layoutId: string) => void;
 }
 
 export function TemplatesDialog({
   open,
   onClose,
   onInsertAtCursor,
-  onNewNoteFromTemplate
+  onNewNoteFromTemplate,
+  onApplyLayoutToNote,
+  onNewLayoutNote
 }: TemplatesDialogProps) {
   const { activeNote, customTemplates, saveCustomTemplate, deleteCustomTemplate } = useNotes();
   const { notify } = useNotifications();
@@ -54,6 +60,11 @@ export function TemplatesDialog({
   const filteredTemplates = useMemo(
     () => filterTemplates(allTemplates, searchQuery),
     [allTemplates, searchQuery]
+  );
+
+  const filteredLayoutsCount = useMemo(
+    () => filterSubjectLayouts(LAYOUTS, searchQuery).length,
+    [searchQuery]
   );
 
   const handleStartSave = () => {
@@ -187,13 +198,20 @@ export function TemplatesDialog({
           </div>
         </div>
 
-        {/* List / Grid of Templates */}
+        {/* List / Grid of Subject Layouts & Markdown Templates */}
         <div className="flex-1 overflow-y-auto p-6">
-          {filteredTemplates.length === 0 ? (
+          <LayoutTemplatesSection
+            searchQuery={searchQuery}
+            onApplyLayoutToNote={onApplyLayoutToNote}
+            onNewLayoutNote={onNewLayoutNote}
+            onClose={onClose}
+          />
+
+          {filteredTemplates.length === 0 && filteredLayoutsCount === 0 ? (
             <div className="py-12 text-center">
               <p className="text-[14px] text-muted">
                 {searchQuery
-                  ? `No templates match "${searchQuery.trim()}"`
+                  ? `No templates or layouts match "${searchQuery.trim()}"`
                   : "No templates available"}
               </p>
               {searchQuery && (
@@ -206,9 +224,13 @@ export function TemplatesDialog({
                 </button>
               )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
-              {filteredTemplates.map(tpl => {
+          ) : filteredTemplates.length > 0 ? (
+            <div>
+              <h3 className="text-[12px] font-bold uppercase tracking-[0.07em] text-muted mb-3">
+                Markdown templates
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
+                {filteredTemplates.map(tpl => {
                 const previewLines = buildTemplatePreviewSnippet(tpl.body, 4);
 
                 return (
@@ -285,8 +307,9 @@ export function TemplatesDialog({
                   </div>
                 );
               })}
+              </div>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </dialog>

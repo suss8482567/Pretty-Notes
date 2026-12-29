@@ -70,18 +70,14 @@ export interface NotificationRecord {
   read?: boolean;
 }
 
-export interface NoteLayoutMeta {
-  id: string;
-  assignments?: Record<string, string>;
-  headerLabels?: Record<string, string>;
-}
-
 export interface NoteRecord {
   id: string;
   title?: string;
   body: string;
   updatedAt: number;
-  layout?: NoteLayoutMeta;
+  layout?: string;
+  layoutAssignments?: Record<string, string>;
+  layoutHeaderLabels?: Record<string, string>;
 }
 
 export interface CustomTemplate {

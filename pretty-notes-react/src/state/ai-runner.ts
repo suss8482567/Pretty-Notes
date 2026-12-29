@@ -11,6 +11,7 @@ import {
 } from "../core/ai/prompts.ts";
 import type { AiActionId } from "../core/ai/prompts.ts";
 import { checkAborted, resolveRunner } from "../core/ai/runtime.ts";
+import type { LayoutConfig } from "../core/layouts/config.ts";
 import type { ProvidersMap } from "../core/storage/keys.ts";
 
 export interface ResultPanelState {
@@ -35,6 +36,7 @@ export interface ExecuteAiParams {
   action: AiActionId;
   noteBody: string;
   extraParam?: string;
+  layout?: LayoutConfig | null;
   scope?: SelectionScope | null;
   selectedBackend: string;
   providers: ProvidersMap;
@@ -63,6 +65,7 @@ export async function executeAiAction({
   action,
   noteBody,
   extraParam,
+  layout = null,
   scope = null,
   selectedBackend,
   providers,
@@ -72,7 +75,7 @@ export async function executeAiAction({
   resolveRunnerFn = resolveRunner
 }: ExecuteAiParams): Promise<ExecuteAiResult> {
   const inputText = scope ? scope.text : noteBody;
-  const sysPrompt = resolveSystemPrompt(action, extraParam);
+  const sysPrompt = resolveSystemPrompt(action, extraParam, layout);
 
   onStatus("Preparing model…", null);
   const runner = await resolveRunnerFn({

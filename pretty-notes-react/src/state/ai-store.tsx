@@ -22,6 +22,7 @@ import {
 } from "../core/ai/prompts.ts";
 import type { AiActionId, DiffReviewViewModel } from "../core/ai/prompts.ts";
 import { formatAiError, getBackendDisplayLabel, getErrorDebugDetails } from "../core/ai/runtime.ts";
+import { getLayoutConfig, isLayoutId } from "../core/layouts/config.ts";
 import { reverifySelectionScope } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
 import { INITIAL_REVIEW, INITIAL_TASK, runLayaAutoCleanup } from "./ai-diff-actions.ts";
@@ -232,8 +233,19 @@ export function AiProvider({ children }: { children: ReactNode }) {
       }
 
       try {
+        const targetNote = notesRef.current.find(n => n.id === targetNoteId);
+        const activeLayout = targetNote && isLayoutId(targetNote.layout)
+          ? getLayoutConfig(targetNote.layout)
+          : null;
         const result = await executeAiAction({
-          action, noteBody: targetBody, extraParam, scope: verifiedScope, selectedBackend, providers, signal: controller.signal,
+          action,
+          noteBody: targetBody,
+          extraParam,
+          layout: activeLayout,
+          scope: verifiedScope,
+          selectedBackend,
+          providers,
+          signal: controller.signal,
           onStatus: (status, progress) => {
             if (requestIdRef.current === reqId) setTask(prev => (prev.requestId === reqId ? { ...prev, status, progress } : prev));
           },

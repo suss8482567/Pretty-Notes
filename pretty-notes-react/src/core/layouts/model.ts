@@ -395,3 +395,97 @@ export async function matchSectionsWithLaya(
 
   return { assignments, headerLabels: computedHeaderLabels, usedLaya };
 }
+
+export function getDisplayRawForSection(section: LayoutSection, boxName: string): string {
+  if (
+    section.kind === "heading" &&
+    normalizeHeading(section.heading || "") === normalizeHeading(boxName || "")
+  ) {
+    return String(section.raw || "")
+      .replace(/^[ \t]{0,3}#{1,6}[ \t]+[^\n]*(?:\n|$)/, "")
+      .trim();
+  }
+  return String(section.raw || "").trim();
+}
+
+export function updateSectionHeadingLine(rawSection: string, nextHeading: string): string {
+  const cleanTitle = String(nextHeading || "")
+    .replace(/\r?\n/g, " ")
+    .trim()
+    .replace(/^#{1,6}\s+/, "");
+  const raw = String(rawSection || "").replace(/\r\n?/g, "\n");
+  const lines = raw.split("\n");
+  const headingMatch = lines[0]?.match(/^([ \t]{0,3}#{1,6}[ \t]+)(.+?)([ \t]*#*[ \t]*)$/);
+  if (!headingMatch) {
+    return cleanTitle ? `## ${cleanTitle}${raw.trim() ? `\n${raw}` : ""}` : raw;
+  }
+  if (!cleanTitle) {
+    return lines.slice(1).join("\n").replace(/^\n+/, "");
+  }
+  lines[0] = `${headingMatch[1]}${cleanTitle}`;
+  return lines.join("\n");
+}
+
+export function migrateSectionKeyMaps({
+  assignments,
+  headerLabels,
+  oldKey,
+  nextDoc,
+  oldIndex,
+  oldStart
+}: {
+  assignments?: Record<string, string>;
+  headerLabels?: Record<string, string>;
+  oldKey: string;
+  nextDoc: LayoutDocument;
+  oldIndex: number;
+  oldStart: number;
+}): {
+  layoutAssignments: Record<string, string>;
+  layoutHeaderLabels: Record<string, string>;
+  nextKey: string | null;
+  changed: boolean;
+} {
+  const nextAssignments = { ...(assignments || {}) };
+  const nextHeaderLabels = { ...(headerLabels || {}) };
+  if (!oldKey || nextDoc.sections.some(section => section.key === oldKey)) {
+    return {
+      layoutAssignments: nextAssignments,
+      layoutHeaderLabels: nextHeaderLabels,
+      nextKey: oldKey || null,
+      changed: false
+    };
+  }
+
+  const candidate = nextDoc.sections[oldIndex];
+  let changed = false;
+  let nextKey: string | null = null;
+
+  if (candidate && candidate.start === oldStart) {
+    nextKey = candidate.key;
+    if (nextAssignments[oldKey] && !nextAssignments[candidate.key]) {
+      nextAssignments[candidate.key] = nextAssignments[oldKey];
+      changed = true;
+    }
+    if (nextHeaderLabels[oldKey] && !nextHeaderLabels[candidate.key]) {
+      nextHeaderLabels[candidate.key] = nextHeaderLabels[oldKey];
+      changed = true;
+    }
+  }
+
+  if (oldKey in nextAssignments) {
+    delete nextAssignments[oldKey];
+    changed = true;
+  }
+  if (oldKey in nextHeaderLabels) {
+    delete nextHeaderLabels[oldKey];
+    changed = true;
+  }
+
+  return {
+    layoutAssignments: nextAssignments,
+    layoutHeaderLabels: nextHeaderLabels,
+    nextKey,
+    changed
+  };
+}

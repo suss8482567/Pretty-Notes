@@ -16,12 +16,20 @@ import {
   loadNotesState
 } from "../core/storage/notes.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
+import { isLayoutId } from "../core/layouts/config.ts";
 import { useNotifications } from "./notifications-store.tsx";
 import { buildSafeExportFilename } from "./note-helpers.ts";
 
 interface DeletedNoteEntry {
   note: NoteRecord;
   index: number;
+}
+
+export interface LayoutPatch {
+  layout?: string | null;
+  layoutAssignments?: Record<string, string>;
+  layoutHeaderLabels?: Record<string, string>;
+  body?: string;
 }
 
 export interface NotesContextValue {
@@ -31,9 +39,10 @@ export interface NotesContextValue {
   customTemplates: CustomTemplate[];
   testTextNewNote: boolean;
   selectNote: (noteId: string) => void;
-  createNote: (initial?: { title?: string; body?: string }) => NoteRecord;
+  createNote: (initial?: { title?: string; body?: string } & LayoutPatch) => NoteRecord;
   updateNoteBody: (noteId: string, body: string, opts?: { immediate?: boolean }) => void;
   updateNoteTitle: (noteId: string, title: string, opts?: { immediate?: boolean }) => void;
+  updateNoteLayout: (noteId: string, patch: LayoutPatch, opts?: { immediate?: boolean }) => void;
   duplicateNote: (noteId: string) => NoteRecord | null;
   deleteNote: (noteId: string) => void;
   undoDelete: () => void;
@@ -116,15 +125,24 @@ export function NotesProvider({ children }: { children: ReactNode }) {
   );
 
   const createNote = useCallback(
-    (initial?: { title?: string; body?: string }): NoteRecord => {
+    (initial?: { title?: string; body?: string } & LayoutPatch): NoteRecord => {
       flushSaves();
+      const layoutId = initial?.layout && isLayoutId(initial.layout) ? initial.layout : undefined;
       const created: NoteRecord = {
         id: generateId(),
         ...(initial?.title ? { title: initial.title } : {}),
         body: initial?.body ?? "",
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
+        ...(layoutId
+          ? {
+              layout: layoutId,
+              layoutAssignments: { ...(initial?.layoutAssignments || {}) },
+              layoutHeaderLabels: { ...(initial?.layoutHeaderLabels || {}) }
+            }
+          : {})
       };
       const next = [created, ...notesRef.current];
+      notesRef.current = next;
       setNotes(next);
       setActiveNoteId(created.id);
       persistNotesNow(next);
@@ -162,6 +180,47 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       notesRef.current = next;
       setNotes(next);
       if (opts?.immediate) persistNotesNow(next);
+      else saverRef.current.schedule(next);
+    },
+    [persistNotesNow]
+  );
+
+  const updateNoteLayout = useCallback(
+    (noteId: string, patch: LayoutPatch, opts?: { immediate?: boolean }) => {
+      const next = notesRef.current.map(n => {
+        if (n.id !== noteId) return n;
+        const updated: NoteRecord = {
+          ...n,
+          ...(patch.body !== undefined ? { body: patch.body } : {}),
+          updatedAt: Date.now()
+        };
+        if (patch.layout === "plain" || patch.layout === null) {
+          delete updated.layout;
+          delete updated.layoutAssignments;
+          delete updated.layoutHeaderLabels;
+          return updated;
+        }
+        if (patch.layout !== undefined) {
+          if (isLayoutId(patch.layout)) {
+            updated.layout = patch.layout;
+          } else {
+            delete updated.layout;
+            delete updated.layoutAssignments;
+            delete updated.layoutHeaderLabels;
+            return updated;
+          }
+        }
+        if (patch.layoutAssignments !== undefined) {
+          updated.layoutAssignments = { ...patch.layoutAssignments };
+        }
+        if (patch.layoutHeaderLabels !== undefined) {
+          updated.layoutHeaderLabels = { ...patch.layoutHeaderLabels };
+        }
+        return updated;
+      });
+      notesRef.current = next;
+      setNotes(next);
+      if (opts?.immediate ?? true) persistNotesNow(next);
       else saverRef.current.schedule(next);
     },
     [persistNotesNow]
@@ -258,11 +317,11 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (shouldOpenNew) {
         createNote({ body: preset.body });
       } else {
-        updateNoteBody(activeNoteId, preset.body, { immediate: true });
+        updateNoteLayout(activeNoteId, { layout: "plain", body: preset.body }, { immediate: true });
       }
       notify({ level: "info", message: `Loaded sample "${preset.name}".` });
     },
-    [activeNoteId, createNote, notify, testTextNewNote, updateNoteBody]
+    [activeNoteId, createNote, notify, testTextNewNote, updateNoteLayout]
   );
 
   const setTestTextNewNote = useCallback((enabled: boolean) => {
@@ -317,6 +376,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       createNote,
       updateNoteBody,
       updateNoteTitle,
+      updateNoteLayout,
       duplicateNote,
       deleteNote,
       undoDelete,
@@ -336,6 +396,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       createNote,
       updateNoteBody,
       updateNoteTitle,
+      updateNoteLayout,
       duplicateNote,
       deleteNote,
       undoDelete,

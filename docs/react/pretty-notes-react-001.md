@@ -1,4 +1,4 @@
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 # Pretty notes React
 
@@ -24,7 +24,7 @@ All modules stay under the 500-line ceiling (targeting under 350 lines) and sepa
 - `ai/` — `constants.ts`, `laya-config.ts`, `laya-router.ts`, `ollama-config.ts`, `streaming.ts`, `webgpu-report.ts`, `webgpu-diagnostics.ts`, `webgpu-capture.ts`, `openai-compat.ts`, `routing.ts`, `runtime.ts`.
 - `diff/` — `repair.ts` (`Uint32Array` LCS alignment), `summary.ts`, `selection-range.ts`.
 - `editor/` — `table-editing.ts`, `list-editing.ts`, `markdown-blocks.ts`, `rich-html.ts`, `rich-document.ts`, `slash-registry.ts`, `slash-commands.ts`, `mermaid-pie-mindmap.ts`, `mermaid-flowchart.ts`, `mermaid-builder.ts`, `mermaid-theme.ts`, `preview.ts` (bundled `marked`/`dompurify`/`mermaid` + LRU SVG cache).
-- `layouts/` — `config.ts`, `model.ts`, `scaffold.ts` plus isolated layout JSON files.
+- `layouts/` — `config.ts`, `model.ts`, `scaffold.ts`, `suggest.ts` (rule-based + Laya layout suggestion engine) plus isolated layout JSON files (`science`, `math-lecture`, `language`, `history`, `project-brief`, `daily-log`).
 - `motion/` — `gesture-math.ts`, `island-motion-math.ts`.
 - `index.ts` — barrel export.
 
@@ -41,8 +41,9 @@ Four typed React Context providers reuse the existing `pn_*` `localStorage` keys
 
 - `appearance-store.tsx` — `AppearanceProvider` / `useAppearance()`: syncs `pn_appearance` (palette, color scheme + OS listener, `.dark` class, editor/preview fonts, font size, measure, density, motion, transparency, sidebarOpen) and listens to `storage` / `pageshow`.
 - `notifications-store.tsx` — `NotificationsProvider` / `useNotifications()`: syncs `pn_notif_prefs` and `pn_notif_history` (max 40), manages up to 6 active toasts with deduplication, pause/resume timers, Undo action callbacks, optional Web Audio chime, and live screen-reader announcements.
-- `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes`, `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, duplicate, export, delete with **Undo Delete**, and sample presets.
-- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, orchestrates streaming AI runs via `ai-runner.ts` and abortable Laya Auto cleanup (`raceWithAbort`) via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-verifies selection scope against the fresh committed body before starting a run (`Could not match selection`) and before Accept, merges Auto cleanup decisions without overwriting user toggles, supports stopping a running Auto cleanup in place, and matches vanilla error toasts with **Open Settings**.
+- `notes-store.tsx` — `NotesProvider` / `useNotes()`: syncs `pn_notes` (including optional `layout`, `layoutAssignments`, and `layoutHeaderLabels`), `pn_active_id`, `pn_custom_templates`, and `pn_test_text_new_note`, uses `createDebouncedSaver` with `flush()` on unload/note-switch/export, and supports create, `updateNoteLayout` with lossless Plain reset, duplicate, export, delete with **Undo Delete**, and sample presets.
+- `layout-actions.ts` — `hasUsableWebGpuAdapter()` probe, `runApplyLayout()`, `buildNewLayoutNotePatch()`, `runSuggestLayout()`, and `runMatchLayoutsForDialog()` with fast adapter checks and normal `AI unavailable` WebGPU failure capture.
+- `ai-store.tsx` — `AiProvider` / `useAi()`: syncs `pn_providers`, `pn_backend`, and `pn_laya_config`, passes active note layout into `executeAiAction` (`template` prompt), orchestrates streaming AI runs via `ai-runner.ts` and abortable Laya Auto cleanup (`raceWithAbort`) via `ai-diff-actions.ts`, scopes the Result panel and Diff Review to the originating note, clears partial streamed output on cancel/error, preserves `keepCase` across runs, re-verifies selection scope against the fresh committed body before starting a run (`Could not match selection`) and before Accept, merges Auto cleanup decisions without overwriting user toggles, supports stopping a running Auto cleanup in place, and matches vanilla error toasts with **Open Settings**.
 - `note-helpers.ts` — pure helpers for note filtering, safe `.md` export filenames, note stepping, and toolbar syntax wrapping/unwrapping.
 
 ## Desktop Shell (`pretty-notes-react/src/components/`)
@@ -56,15 +57,17 @@ For viewports wider than `820px` (`MobileNotice.tsx` renders a calm notice on na
 - `BlockEditor.tsx` & `MarkdownBlockView.tsx` — click-to-edit lossless Markdown block editor with direct task-checkbox toggling, list Enter/Backspace/Tab shortcuts, interactive visual Table and Mermaid editing, safe Mermaid SVG rendering + **Download SVG**, and outside-click/Escape commit.
 - `SharedTableEditor.tsx` & `TablePhoneCard.tsx` — shared desktop/phone visual table grid (`Tab`/`Enter`/`ArrowUp`/`ArrowDown` cell navigation, column alignment cycle, add/remove rows and columns, **Markdown** <-> **Visual grid** toggle with syntax alert, **Done**) plus phone card preview wrapper.
 - `MermaidVisualBuilder.tsx`, `MermaidVisualFields.tsx`, & `MermaidPhoneCard.tsx` — shared desktop/phone visual builders for **Pie** (title, slices with live percentage), **Mindmap** (center root, indented hierarchy controls), and **Flowchart** (TD/LR direction, step shapes, reorder, edge labels) with **Visual** <-> **Raw code** toggle, `validateMermaidSyntax()` on **Save**, and phone SVG preview card.
+- `LayoutBar.tsx` — desktop bar (`> 820px`) above the editor with **Plain** + six subject layouts selector, **Edit boxes** toggle, **Suggest** layout action + inline suggestion banner (**Apply** / dismiss), and match status indicator.
+- `SubjectLayoutGrid.tsx`, `LayoutSectionCard.tsx`, `LayoutMoveMenu.tsx`, & `layout-grid-helpers.ts` — 3-column CSS Grid (`#pnr-layout-grid`, collapsing to 1 column under `979px`, hidden `<= 820px`), equal-height boxes with bottom-aligned actions, HTML5 drag-and-drop between boxes in **Edit boxes** mode, accessible **Move** menu for keyboard/touch, inline section heading + Markdown editing (`Esc` cancels, `Ctrl/Cmd+Enter` or **Done** saves and migrates section key maps), header rule selector (`Auto` / `Title` / `Date` / `Course` / `Topic` / `Other`), **Add section** for empty boxes, View Transitions between Plain and laid-out notes, and shared `prose-effects.ts` for horizontal tables, interactive checkboxes, and Mermaid SVG export.
 - `SlashMenu.tsx` — flat frosted-glass command popover positioned near the active textarea with live filtering, recent ranking, and keyboard navigation.
 - `SampleNotesDialog.tsx` — native `<dialog>` gallery with downward-fading previews and **Open in new note** toggle.
-- `TemplatesDialog.tsx` — native `<dialog>` listing built-in templates and user custom templates (`pn_custom_templates`) with real-time search, small downward-fading previews, **Insert at cursor** (in the open note or active block), **New note** (from template), inline **Save note as template**, and **Delete** for custom templates only.
+- `TemplatesDialog.tsx` & `LayoutTemplatesSection.tsx` — native `<dialog>` featuring the six **Subject layouts** (**Suggest match** with rule + Laya fallback and normal `AI unavailable` error toast, **Apply to note**, **New note**) above built-in and custom templates (`pn_custom_templates`).
 - `ToastViewport.tsx` — flat toast stack respecting position preference, pause/resume timers, and **Undo Delete** actions.
 - `icons.tsx` — standalone monochrome 24×24 SVG icon component.
 
 ## Styling Scaffold
 
-`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, flat frosted-glass utilities, density-aware desktop chrome heights, and `.pnr-prose` editorial Markdown styles (no nested boxes, no thick left accent borders).
+`pretty-notes-react/src/index.css` sets up Tailwind CSS v4 with `@custom-variant dark`, `@theme` token mappings, Paper/Slate/Contrast palettes, flat frosted-glass utilities, density-aware desktop chrome heights, `.pnr-layout-grid` + `@media (max-width: 979px)` / `@media (max-width: 820px)` rules, `view-transition-name: editor-surface` with reduced-motion guards, and `.pnr-prose` / `.pnr-layout-prose` editorial Markdown styles (no nested boxes, no thick left accent borders).
 
 ## Unit Tests
 
@@ -95,7 +98,6 @@ Wired end-to-end on top of `core/ai/`, `core/diff/`, and `state/ai-store.tsx` + 
 
 ## Remaining Work (Next Milestones)
 
-- Subject Layout Grid with header rules and Laya section matching.
 - Integrated Settings view (Appearance, Default AI Backend + Laya router, Providers, Notifications, Storage & Models).
 - Mobile rich-text editor, floating glass islands, bottom sheets, and touch gestures (`<= 820px`, wiring `TablePhoneCard` and `MermaidPhoneCard`).
 - Minimal **Pretty notes React** launcher card in `root/`.

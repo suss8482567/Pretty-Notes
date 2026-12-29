@@ -1,4 +1,5 @@
 import { generateId, loadJSON, saveJSON } from "./adapter.ts";
+import { isLayoutId } from "../layouts/config.ts";
 import { NOTE_KEYS } from "./keys.ts";
 import type { CustomTemplate, NoteRecord } from "./keys.ts";
 
@@ -158,9 +159,36 @@ export function loadCustomTemplatesState(): CustomTemplate[] {
     : [];
 }
 
+function sanitizeStringRecord(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const entries = Object.entries(raw as Record<string, unknown>).filter(
+    (entry): entry is [string, string] => typeof entry[0] === "string" && typeof entry[1] === "string"
+  );
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+export function sanitizeNoteRecord(raw: Partial<NoteRecord>): NoteRecord {
+  const candidateLayout = typeof raw.layout === "string" ? raw.layout.trim() : "";
+  const layout = isLayoutId(candidateLayout) ? candidateLayout : undefined;
+  const layoutAssignments = layout ? sanitizeStringRecord(raw.layoutAssignments) : undefined;
+  const layoutHeaderLabels = layout ? sanitizeStringRecord(raw.layoutHeaderLabels) : undefined;
+
+  const out: NoteRecord = {
+    id: typeof raw.id === "string" && raw.id ? raw.id : generateId(),
+    body: typeof raw.body === "string" ? raw.body : "",
+    updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : Date.now()
+  };
+  if (typeof raw.title === "string" && raw.title.trim()) out.title = raw.title;
+  if (layout) out.layout = layout;
+  if (layoutAssignments) out.layoutAssignments = layoutAssignments;
+  if (layoutHeaderLabels) out.layoutHeaderLabels = layoutHeaderLabels;
+  return out;
+}
+
 export function loadNotesState(): { notes: NoteRecord[]; activeNoteId: string } {
-  let notes = loadJSON<NoteRecord[] | null>(NOTE_KEYS.notes, null);
-  if (!Array.isArray(notes) || !notes.length) {
+  let rawNotes = loadJSON<NoteRecord[] | null>(NOTE_KEYS.notes, null);
+  let notes: NoteRecord[];
+  if (!Array.isArray(rawNotes) || !rawNotes.length) {
     let legacy = "";
     try {
       legacy = typeof localStorage !== "undefined" ? localStorage.getItem(NOTE_KEYS.legacyDraft) || "" : "";
@@ -173,6 +201,8 @@ export function loadNotesState(): { notes: NoteRecord[]; activeNoteId: string } 
       notes = structuredClone([...STARTER_NOTES]);
     }
     saveJSON(NOTE_KEYS.notes, notes);
+  } else {
+    notes = rawNotes.map(n => sanitizeNoteRecord(n));
   }
   let activeNoteId = loadJSON<string>(NOTE_KEYS.activeId, notes[0].id);
   if (!notes.some(n => n.id === activeNoteId)) {

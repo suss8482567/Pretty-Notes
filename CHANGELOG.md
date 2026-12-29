@@ -2,6 +2,10 @@
 
 Newest entries first. One short line per notable change: what changed and why it matters.
 
+## 2026-12-29
+
+- Pretty notes React (Subject Layout Grid): Ported rule + Laya layout suggestion (`core/layouts/suggest.ts`), sanitized `layout`/`layoutAssignments`/`layoutHeaderLabels` persistence with lossless **Plain** round-trip, added `state/layout-actions.ts` (`hasUsableWebGpuAdapter()` fast check, scaffold creation, Laya section matching, dialog match errors with **Open Settings**), built desktop-only `LayoutBar`, `SubjectLayoutGrid`, `LayoutSectionCard`, `LayoutMoveMenu`, and `LayoutTemplatesSection` (3-column grid, **Edit boxes** drag-and-drop and keyboard **Move** menu, inline heading/Markdown edit with key migration, header label rules, shared `prose-effects.ts` for tables/checkboxes/Mermaid, View Transitions), wired active layout prompts into `executeAiAction`, and expanded `layouts-and-motion.test.ts`. Why: brings desktop structured note layouts cleanly to the React rewrite with zero cross-imports.
+
 ## 2026-12-28
 
 - Pretty notes React (Templates dialog): Added `TemplatesDialog` native `<dialog>` listing built-in and `pn_custom_templates` with search, downward-fading previews, **Insert at cursor** (into active block or note end), **New note**, inline **Save note as template**, and custom-only **Delete**, wired `/tpl` and `/templates` slash commands and top bar, extracted block editor helper (`block-editor-helpers.ts`), added `templates.test.ts`, and updated docs. Why: provides fast template insertion and management in the desktop React rewrite matching vanilla behavior with zero cross-imports.

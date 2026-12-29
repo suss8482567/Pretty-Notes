@@ -6,7 +6,17 @@ import type { SamplePreset } from "../core/data/samples.ts";
 import type { TemplateItem } from "../core/data/templates.ts";
 import { reverifySelectionScope } from "../core/diff/selection-range.ts";
 import type { SelectionScope } from "../core/diff/selection-range.ts";
-import { useAi, useAppearance, useNotes, useNotifications } from "../state/index.ts";
+import { getLayoutConfig, isLayoutId } from "../core/layouts/config.ts";
+import type { LayoutSuggestion } from "../core/layouts/suggest.ts";
+import {
+  buildNewLayoutNotePatch,
+  runApplyLayout,
+  runSuggestLayout,
+  useAi,
+  useAppearance,
+  useNotes,
+  useNotifications
+} from "../state/index.ts";
 import { stepNoteId } from "../state/note-helpers.ts";
 import { AiActionBar } from "./AiActionBar.tsx";
 import { AiResultPanel } from "./AiResultPanel.tsx";
@@ -16,16 +26,28 @@ import { CustomPromptDialog } from "./CustomPromptDialog.tsx";
 import { DiffReviewPanel } from "./DiffReviewPanel.tsx";
 import { FormattingToolbar } from "./FormattingToolbar.tsx";
 import type { ToolbarCommand } from "./FormattingToolbar.tsx";
+import { LayoutBar } from "./LayoutBar.tsx";
+import { runWithEditorViewTransition } from "./layout-grid-helpers.ts";
 import { NotesRail } from "./NotesRail.tsx";
 import { SampleNotesDialog } from "./SampleNotesDialog.tsx";
 import { CLOSED_SELECTION_MENU, SelectionToolbox } from "./SelectionToolbox.tsx";
 import type { SelectionMenuState } from "./SelectionToolbox.tsx";
+import { SubjectLayoutGrid } from "./SubjectLayoutGrid.tsx";
+import type { SubjectLayoutGridHandle } from "./SubjectLayoutGrid.tsx";
 import { TemplatesDialog } from "./TemplatesDialog.tsx";
 import { TopBar } from "./TopBar.tsx";
 
 export function DesktopShell() {
   const { appearance, toggleSidebar } = useAppearance();
-  const { notes, activeNote, activeNoteId, selectNote, createNote, applySamplePreset } = useNotes();
+  const {
+    notes,
+    activeNote,
+    activeNoteId,
+    selectNote,
+    createNote,
+    updateNoteLayout,
+    applySamplePreset
+  } = useNotes();
   const { notify } = useNotifications();
   const { task, review, runAiAction } = useAi();
 
@@ -36,62 +58,84 @@ export function DesktopShell() {
   const [isEditingBlock, setIsEditingBlock] = useState(false);
   const [selectionScope, setSelectionScope] = useState<SelectionScope | null>(null);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenuState>(CLOSED_SELECTION_MENU);
+  const [layoutEditMode, setLayoutEditMode] = useState(false);
+  const [layoutBusy, setLayoutBusy] = useState(false);
+  const [layoutSuggesting, setLayoutSuggesting] = useState(false);
+  const [layoutStatusText, setLayoutStatusText] = useState("");
+  const [layoutSuggestion, setLayoutSuggestion] = useState<LayoutSuggestion | null>(null);
 
   const editorRef = useRef<BlockEditorHandle>(null);
+  const layoutGridRef = useRef<SubjectLayoutGridHandle>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const nativeMenuBypassUntilRef = useRef(0);
   const menuScopeRef = useRef<SelectionScope | null>(null);
 
+  const isLayoutActive = isLayoutId(activeNote.layout);
+  const activeLayoutId = isLayoutActive ? (activeNote.layout as string) : "plain";
   const isReviewStage = (task.busy && task.streamingReview) || review.isReviewing;
+
+  const getActiveSurface = useCallback(
+    () => (isLayoutActive ? layoutGridRef.current : editorRef.current),
+    [isLayoutActive]
+  );
+
+  useEffect(() => {
+    setLayoutSuggestion(null);
+    setLayoutStatusText("");
+    setLayoutEditMode(false);
+  }, [activeNote.id]);
 
   const handleSelectNote = useCallback(
     (noteId: string) => {
-      editorRef.current?.commit();
+      getActiveSurface()?.commit();
       setSelectionMenu(CLOSED_SELECTION_MENU);
       setSelectionScope(null);
       selectNote(noteId);
     },
-    [selectNote]
+    [getActiveSurface, selectNote]
   );
 
   const handleCreateNote = useCallback(() => {
-    editorRef.current?.commit();
+    getActiveSurface()?.commit();
     setSelectionMenu(CLOSED_SELECTION_MENU);
     setSelectionScope(null);
     createNote();
     requestAnimationFrame(() => editorRef.current?.focusStart());
-  }, [createNote]);
+  }, [createNote, getActiveSurface]);
 
-  const handleToolbarCommand = useCallback((cmd: ToolbarCommand) => {
-    editorRef.current?.applyCommand(cmd);
-  }, []);
+  const handleToolbarCommand = useCallback(
+    (cmd: ToolbarCommand) => {
+      getActiveSurface()?.applyCommand(cmd);
+    },
+    [getActiveSurface]
+  );
 
   const handleDoneEditing = useCallback(() => {
-    editorRef.current?.commit();
-  }, []);
+    getActiveSurface()?.commit();
+  }, [getActiveSurface]);
 
   const handlePickPreset = useCallback(
     (preset: SamplePreset, openInNew: boolean) => {
-      editorRef.current?.commit();
+      getActiveSurface()?.commit();
       applySamplePreset(preset, openInNew);
     },
-    [applySamplePreset]
+    [applySamplePreset, getActiveSurface]
   );
 
   const handleInsertTemplate = useCallback(
     (template: TemplateItem) => {
-      editorRef.current?.insertTextAtCursor(template.body);
+      getActiveSurface()?.insertTextAtCursor(template.body);
       notify({
         level: "success",
         message: `Inserted "${template.name}" into note.`
       });
     },
-    [notify]
+    [getActiveSurface, notify]
   );
 
   const handleNewNoteFromTemplate = useCallback(
     (template: TemplateItem) => {
-      editorRef.current?.commit();
+      getActiveSurface()?.commit();
       setSelectionMenu(CLOSED_SELECTION_MENU);
       setSelectionScope(null);
       createNote({ body: template.body });
@@ -101,20 +145,117 @@ export function DesktopShell() {
       });
       requestAnimationFrame(() => editorRef.current?.focusStart());
     },
-    [createNote, notify]
+    [createNote, getActiveSurface, notify]
   );
+
+  const handleApplyLayout = useCallback(
+    async (targetLayoutId: string) => {
+      if (layoutBusy) return;
+      const freshBody = getActiveSurface()?.commit() ?? activeNote.body;
+      setSelectionMenu(CLOSED_SELECTION_MENU);
+      setSelectionScope(null);
+      setLayoutSuggestion(null);
+      setLayoutBusy(true);
+      try {
+        const outcome = await runApplyLayout({
+          layoutId: targetLayoutId,
+          noteBody: freshBody,
+          headerLabels: activeNote.layoutHeaderLabels,
+          onStatus: msg => setLayoutStatusText(msg)
+        });
+        runWithEditorViewTransition(() => {
+          updateNoteLayout(activeNote.id, outcome.patch, { immediate: true });
+        });
+        setLayoutStatusText(outcome.statusText);
+        if (outcome.layoutId === "plain") setLayoutEditMode(false);
+        notify({
+          level: outcome.toastLevel,
+          title: outcome.toastTitle,
+          message: outcome.toastMessage,
+          dedupeKey: "layout-apply"
+        });
+      } finally {
+        setLayoutBusy(false);
+      }
+    },
+    [activeNote.body, activeNote.id, activeNote.layoutHeaderLabels, getActiveSurface, layoutBusy, notify, updateNoteLayout]
+  );
+
+  const handleNewLayoutNote = useCallback(
+    (targetLayoutId: string) => {
+      getActiveSurface()?.commit();
+      setSelectionMenu(CLOSED_SELECTION_MENU);
+      setSelectionScope(null);
+      setLayoutSuggestion(null);
+      const patch = buildNewLayoutNotePatch(targetLayoutId);
+      const layoutCfg = getLayoutConfig(patch.layoutId);
+      runWithEditorViewTransition(() => {
+        createNote({
+          body: patch.body,
+          layout: patch.layoutId,
+          layoutAssignments: patch.layoutAssignments,
+          layoutHeaderLabels: patch.layoutHeaderLabels
+        });
+      });
+      notify({
+        level: "success",
+        title: "Layout note created",
+        message: patch.layoutId === "plain" ? "Created a plain note." : `Created a ${layoutCfg.name} note.`
+      });
+    },
+    [createNote, getActiveSurface, notify]
+  );
+
+  const handleSuggestLayout = useCallback(async () => {
+    if (layoutBusy || layoutSuggesting) return;
+    const freshBody = getActiveSurface()?.commit() ?? activeNote.body;
+    if (!freshBody.trim()) {
+      notify({
+        level: "warning",
+        message: "Write some text first so Pretty notes can suggest a layout.",
+        dedupeKey: "layout-suggest-empty"
+      });
+      return;
+    }
+    setLayoutSuggesting(true);
+    try {
+      const result = await runSuggestLayout({
+        markdown: freshBody,
+        onStatus: msg => setLayoutStatusText(msg)
+      });
+      if (result.best) {
+        setLayoutSuggestion(result.best);
+        setLayoutStatusText(
+          result.best.layoutId === activeLayoutId
+            ? `${result.best.name} already fits best`
+            : `Suggested: ${result.best.name}`
+        );
+      } else {
+        setLayoutSuggestion(null);
+        setLayoutStatusText("No strong match; try a layout from the list");
+        notify({
+          level: "info",
+          message: "This note stays great in Plain, or choose any layout from the menu.",
+          dedupeKey: "layout-suggest-none"
+        });
+      }
+    } finally {
+      setLayoutSuggesting(false);
+    }
+  }, [activeLayoutId, activeNote.body, getActiveSurface, layoutBusy, layoutSuggesting, notify]);
 
   const handleRunAi = useCallback(
     (action: AiActionId, explicitScope?: SelectionScope | null, extraParam?: string, explicitBody?: string) => {
+      const surface = getActiveSurface();
       const scopeCandidate =
         explicitScope !== undefined
           ? explicitScope
           : SELECTION_SCOPED_ACTIONS.has(action)
-            ? editorRef.current?.getSelectionScope() ?? selectionScope
+            ? surface?.getSelectionScope() ?? selectionScope
             : null;
       const effectiveScope = SELECTION_SCOPED_ACTIONS.has(action) ? scopeCandidate : null;
       setSelectionMenu(CLOSED_SELECTION_MENU);
-      const freshBody = explicitBody !== undefined ? explicitBody : (editorRef.current?.commit() ?? activeNote.body);
+      const freshBody = explicitBody !== undefined ? explicitBody : (surface?.commit() ?? activeNote.body);
       if (effectiveScope && reverifySelectionScope(freshBody, effectiveScope)) {
         window.getSelection?.()?.removeAllRanges?.();
         setSelectionScope(null);
@@ -127,7 +268,7 @@ export function DesktopShell() {
         scope: effectiveScope
       });
     },
-    [activeNote.body, activeNote.id, runAiAction, selectionScope]
+    [activeNote.body, activeNote.id, getActiveSurface, runAiAction, selectionScope]
   );
 
   const handleContextMenu = useCallback(
@@ -135,12 +276,13 @@ export function DesktopShell() {
       if (isReviewStage) return;
       if (e.shiftKey || Date.now() < nativeMenuBypassUntilRef.current) return;
       const target = e.target as HTMLElement | null;
-      if (!target?.closest("#pnr-note-document")) return;
+      if (!target?.closest("#pnr-note-document, #pnr-layout-grid")) return;
 
       e.preventDefault();
-      const scope = editorRef.current?.getSelectionScope() ?? null;
+      const surface = getActiveSurface();
+      const scope = surface?.getSelectionScope() ?? null;
       menuScopeRef.current = scope;
-      const ta = editorRef.current?.getActiveTextarea() ?? null;
+      const ta = surface?.getActiveTextarea() ?? null;
       const isEditable = Boolean(ta && target === ta);
 
       setSelectionMenu({
@@ -152,7 +294,7 @@ export function DesktopShell() {
         wordCount: scope?.wordCount ?? 0
       });
     },
-    [isReviewStage]
+    [getActiveSurface, isReviewStage]
   );
 
   const handleMenuCopy = useCallback(async () => {
@@ -167,14 +309,14 @@ export function DesktopShell() {
   }, []);
 
   const handleMenuCut = useCallback(() => {
-    const ta = editorRef.current?.getActiveTextarea();
+    const ta = getActiveSurface()?.getActiveTextarea();
     if (!ta) return;
     ta.focus();
     document.execCommand?.("cut");
-  }, []);
+  }, [getActiveSurface]);
 
   const handleMenuPaste = useCallback(async () => {
-    const ta = editorRef.current?.getActiveTextarea();
+    const ta = getActiveSurface()?.getActiveTextarea();
     if (!ta) return;
     ta.focus();
     try {
@@ -188,22 +330,22 @@ export function DesktopShell() {
     } catch {
       notify({ message: "Use Ctrl/Cmd+V to paste here.", level: "info" });
     }
-  }, [notify]);
+  }, [getActiveSurface, notify]);
 
   const handleMenuSelectAll = useCallback(() => {
-    const ta = editorRef.current?.getActiveTextarea();
+    const ta = getActiveSurface()?.getActiveTextarea();
     if (ta && document.activeElement === ta) {
       ta.select();
       return;
     }
-    const docEl = document.getElementById("pnr-note-document");
+    const docEl = document.getElementById(isLayoutActive ? "pnr-layout-grid" : "pnr-note-document");
     if (!docEl) return;
     const range = document.createRange();
     range.selectNodeContents(docEl);
     const sel = window.getSelection?.();
     sel?.removeAllRanges();
     sel?.addRange(range);
-  }, []);
+  }, [getActiveSurface, isLayoutActive]);
 
   const handleBypassNative = useCallback(() => {
     nativeMenuBypassUntilRef.current = Date.now() + 12_000;
@@ -263,18 +405,44 @@ export function DesktopShell() {
           />
         )}
 
-        {isReviewStage ? (
-          <DiffReviewPanel />
-        ) : (
-          <BlockEditor
-            ref={editorRef}
-            onOpenSamples={() => setSamplesOpen(true)}
-            onOpenTemplates={() => setTemplatesOpen(true)}
-            onEditingChange={setIsEditingBlock}
-            onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
-            onSelectionScopeChange={setSelectionScope}
+        {!isReviewStage && (
+          <LayoutBar
+            activeLayoutId={activeLayoutId}
+            editMode={layoutEditMode}
+            busy={layoutBusy}
+            suggesting={layoutSuggesting}
+            statusText={layoutStatusText}
+            suggestion={layoutSuggestion}
+            onSelectLayout={id => void handleApplyLayout(id)}
+            onToggleEditMode={() => setLayoutEditMode(v => !v)}
+            onSuggestLayout={() => void handleSuggestLayout()}
+            onApplySuggestion={id => void handleApplyLayout(id)}
+            onDismissSuggestion={() => setLayoutSuggestion(null)}
           />
         )}
+
+        <div className="pnr-editor-surface flex-1 min-h-0 flex flex-col overflow-hidden">
+          {isReviewStage ? (
+            <DiffReviewPanel />
+          ) : isLayoutActive ? (
+            <SubjectLayoutGrid
+              ref={layoutGridRef}
+              layoutId={activeLayoutId}
+              editMode={layoutEditMode}
+              onEditingChange={setIsEditingBlock}
+              onSelectionScopeChange={setSelectionScope}
+            />
+          ) : (
+            <BlockEditor
+              ref={editorRef}
+              onOpenSamples={() => setSamplesOpen(true)}
+              onOpenTemplates={() => setTemplatesOpen(true)}
+              onEditingChange={setIsEditingBlock}
+              onRunAiAction={(action, scope, freshBody) => handleRunAi(action, scope, undefined, freshBody)}
+              onSelectionScopeChange={setSelectionScope}
+            />
+          )}
+        </div>
 
         {!isReviewStage && (
           <AiActionBar
@@ -298,6 +466,8 @@ export function DesktopShell() {
         onClose={() => setTemplatesOpen(false)}
         onInsertAtCursor={handleInsertTemplate}
         onNewNoteFromTemplate={handleNewNoteFromTemplate}
+        onApplyLayoutToNote={id => void handleApplyLayout(id)}
+        onNewLayoutNote={handleNewLayoutNote}
       />
 
       <CustomPromptDialog

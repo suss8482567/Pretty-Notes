@@ -34,6 +34,7 @@ export * from "./editor/preview.ts";
 export * from "./layouts/config.ts";
 export * from "./layouts/model.ts";
 export * from "./layouts/scaffold.ts";
+export * from "./layouts/suggest.ts";
 
 export * from "./motion/gesture-math.ts";
 export * from "./motion/island-motion-math.ts";

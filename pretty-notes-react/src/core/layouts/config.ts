@@ -57,3 +57,7 @@ export function getLayoutConfig(id: string | null | undefined): LayoutConfig {
   if (!id || id === "plain") return PLAIN_LAYOUT;
   return LAYOUTS.find(layout => layout.id === id) ?? PLAIN_LAYOUT;
 }
+
+export function normalizeLayoutId(id: string | null | undefined): string {
+  return isLayoutId(id) ? (id as string) : "plain";
+}
