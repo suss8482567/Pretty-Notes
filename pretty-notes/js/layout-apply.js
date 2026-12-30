@@ -1,8 +1,11 @@
 import { loadClassifier } from "./ai-runtime.js";
 import { getLayoutConfig, isLayoutId } from "./layout-config.js";
+import { hasUsableWebGpuAdapter, loadOptionalLayoutClassifier, runWithBusyLayout } from "./layout-gpu.js";
 import { createLayoutScaffold } from "./layout-scaffold.js";
 import { mapSectionsToBoxes, matchSectionsWithLaya, parseLayoutDocument } from "./layout-model.js";
 import { generateId } from "./storage.js";
+
+export { hasUsableWebGpuAdapter };
 
 export function createLayoutApplier({
   getActiveNote,
@@ -13,6 +16,7 @@ export function createLayoutApplier({
   onNoteSaved,
   notify,
   loadClassifierFn = loadClassifier,
+  hasUsableWebGpuAdapterFn = hasUsableWebGpuAdapter,
   isBusy,
   setBusy,
   onProgress,
@@ -76,42 +80,44 @@ export function createLayoutApplier({
       return;
     }
 
-    setBusy(true, "Matching sections to boxes…");
-    let classifier = null;
-    if (!isMobileViewport() && typeof navigator !== "undefined" && navigator.gpu) {
-      try {
-        classifier = await loadClassifierFn(message => onProgress?.(message));
-      } catch {
-        classifier = null;
+    const outcome = await runWithBusyLayout({
+      isBusy,
+      setBusy,
+      task: async () => {
+        const classifier = await loadOptionalLayoutClassifier({
+          isMobileViewport,
+          hasUsableWebGpuAdapterFn,
+          loadClassifierFn,
+          onProgress
+        });
+        const latest = getActiveNote();
+        if (!isBusy() || !latest || latest.id !== noteId) return null;
+
+        const currentBody = latest.body || "";
+        const doc = parseLayoutDocument(currentBody);
+        let match;
+        try {
+          match = await matchSectionsWithLaya(doc, layout, classifier);
+        } catch {
+          match = await matchSectionsWithLaya(doc, layout, null);
+        }
+        if (!isBusy()) return null;
+        latest.layout = id;
+        latest.layoutAssignments = match.assignments;
+        latest.layoutHeaderLabels = match.headerLabels || {};
+        latest.updatedAt = Date.now();
+        saveNotes?.();
+        setBusy(false);
+        onNoteSaved?.();
+        return { doc, match };
       }
-    }
-    const latest = getActiveNote();
-    if (!isBusy()) return;
-    if (!latest || latest.id !== noteId) {
-      setBusy(false);
-      return;
-    }
+    });
 
-    const currentBody = latest.body || "";
-    const doc = parseLayoutDocument(currentBody);
-    let match;
-    try {
-      match = await matchSectionsWithLaya(doc, layout, classifier);
-    } catch {
-      match = await matchSectionsWithLaya(doc, layout, null);
-    }
-    if (!isBusy()) return;
-    latest.layout = id;
-    latest.layoutAssignments = match.assignments;
-    latest.layoutHeaderLabels = match.headerLabels || {};
-    latest.updatedAt = Date.now();
-    saveNotes?.();
-    setBusy(false);
-    onNoteSaved?.();
+    if (!outcome) return;
 
-    const mapping = mapSectionsToBoxes(doc, layout, {
-      assignments: match.assignments,
-      headerLabels: match.headerLabels
+    const mapping = mapSectionsToBoxes(outcome.doc, layout, {
+      assignments: outcome.match.assignments,
+      headerLabels: outcome.match.headerLabels
     });
     const unmatched = mapping.unmatchedSectionKeys.length;
     notify?.({

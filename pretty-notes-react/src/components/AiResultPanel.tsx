@@ -61,8 +61,7 @@ export function AiResultPanel() {
             blockIdx={0}
             raw={resultPanel.raw}
             themeKey={themeKey}
-            onClickEdit={() => {}}
-            onToggleTask={() => {}}
+            readOnly
           />
         ) : (
           <p className="text-[13.5px] text-muted">No output generated.</p>

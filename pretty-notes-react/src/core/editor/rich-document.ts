@@ -1,5 +1,6 @@
 import { buildBlockAttrHtml } from "./rich-html.ts";
 export {
+  hasLeadingMarkdownH1,
   joinDocumentSegments,
   inlineMarkdownToHtml,
   splitDocumentSegments,

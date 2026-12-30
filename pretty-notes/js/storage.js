@@ -172,12 +172,22 @@ export function loadNotesState() {
     } catch {
       legacy = "";
     }
-    if (legacy.trim()) {
+    const migratedLegacy = Boolean(legacy.trim());
+    if (migratedLegacy) {
       notes = [{ id: generateId(), body: legacy, updatedAt: Date.now() }];
     } else {
       notes = structuredClone(STARTER_NOTES);
     }
     saveJSON("pn_notes", notes);
+    if (migratedLegacy) {
+      try {
+        if (localStorage.getItem("pn_notes") !== null) {
+          localStorage.removeItem("note");
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   }
   let activeNoteId = loadJSON("pn_active_id", notes[0].id);
   if (!notes.some(n => n.id === activeNoteId)) {

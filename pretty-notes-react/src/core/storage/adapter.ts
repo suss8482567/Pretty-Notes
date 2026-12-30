@@ -27,12 +27,13 @@ export function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveJSON<T>(key: string, value: T): void {
+export function saveJSON<T>(key: string, value: T): boolean {
   try {
-    if (typeof localStorage === "undefined") return;
+    if (typeof localStorage === "undefined") return true;
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore quota or private-browsing storage errors.
+    return false;
   }
 }
 
@@ -54,7 +55,7 @@ export function generateId(): string {
 
 export interface DebouncedSaver<T> {
   schedule(value: T): void;
-  flush(): void;
+  flush(): boolean;
   cancel(): void;
   hasPending(): boolean;
 }
@@ -65,22 +66,25 @@ export interface DebouncedSaver<T> {
 export function createDebouncedSaver<T>(
   key: string,
   delayMs = 180,
-  writer: (k: string, v: T) => void = saveJSON
+  writer: (k: string, v: T) => boolean | void = saveJSON,
+  onError?: (key: string) => void
 ): DebouncedSaver<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending = false;
   let lastValue: T | undefined;
 
-  const flush = () => {
+  const flush = (): boolean => {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
     }
-    if (!pending) return;
+    if (!pending) return true;
     const value = lastValue as T;
     pending = false;
     lastValue = undefined;
-    writer(key, value);
+    const ok = writer(key, value) !== false;
+    if (!ok) onError?.(key);
+    return ok;
   };
 
   return {

@@ -1,4 +1,4 @@
-import { generateId, loadJSON, saveJSON } from "./adapter.ts";
+import { generateId, loadJSON, removeKey, saveJSON } from "./adapter.ts";
 import { isLayoutId } from "../layouts/config.ts";
 import { NOTE_KEYS } from "./keys.ts";
 import type { CustomTemplate, NoteRecord } from "./keys.ts";
@@ -195,12 +195,16 @@ export function loadNotesState(): { notes: NoteRecord[]; activeNoteId: string } 
     } catch {
       legacy = "";
     }
-    if (legacy.trim()) {
+    const migratedLegacy = Boolean(legacy.trim());
+    if (migratedLegacy) {
       notes = [{ id: generateId(), body: legacy, updatedAt: Date.now() }];
     } else {
       notes = structuredClone([...STARTER_NOTES]);
     }
-    saveJSON(NOTE_KEYS.notes, notes);
+    const saved = saveJSON(NOTE_KEYS.notes, notes);
+    if (migratedLegacy && saved) {
+      removeKey(NOTE_KEYS.legacyDraft);
+    }
   } else {
     notes = rawNotes.map(n => sanitizeNoteRecord(n));
   }

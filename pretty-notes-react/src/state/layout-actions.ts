@@ -71,6 +71,8 @@ export interface ApplyLayoutOutcome {
   toastLevel: "success" | "info";
   toastTitle: string;
   toastMessage: string;
+  aiError?: unknown;
+  aiDebug?: string;
 }
 
 export async function runApplyLayout({
@@ -130,12 +132,21 @@ export async function runApplyLayout({
   }
 
   onStatus?.("Matching sections to boxes…");
-  const { classifier } = await tryLoadLayaClassifier({ loadClassifierFn, onStatus, signal });
+  const { classifier, error: loadError } = await tryLoadLayaClassifier({ loadClassifierFn, onStatus, signal });
+  let aiError: unknown = loadError;
+  let aiDebug = aiError
+    ? await ensureWebGpuFailureCaptured("layoutApply", aiError).catch(() => "")
+    : "";
+
   const doc = parseLayoutDocument(currentBody);
   let match;
   try {
     match = await matchSectionsWithLaya(doc, layout, classifier, { headerLabels });
-  } catch {
+  } catch (err) {
+    aiError = aiError ?? err;
+    if (!aiDebug && aiError) {
+      aiDebug = await ensureWebGpuFailureCaptured("layoutApply", aiError).catch(() => "");
+    }
     match = await matchSectionsWithLaya(doc, layout, null, { headerLabels });
   }
 
@@ -163,7 +174,8 @@ export async function runApplyLayout({
     toastTitle: "Layout applied",
     toastMessage: unmatchedCount
       ? `${layout.name} layout set. ${unmatchedCount} section${unmatchedCount === 1 ? "" : "s"} in Other, so no text was lost.`
-      : `${layout.name} layout set. Every section matched a box.`
+      : `${layout.name} layout set. Every section matched a box.`,
+    ...(aiError ? { aiError, aiDebug } : {})
   };
 }
 
@@ -188,6 +200,11 @@ export function buildNewLayoutNotePatch(layoutId: string | null | undefined): {
   };
 }
 
+export interface SuggestLayoutOutcome extends SuggestLayoutResult {
+  aiError: unknown;
+  aiDebug: string;
+}
+
 export async function runSuggestLayout({
   markdown,
   loadClassifierFn,
@@ -198,13 +215,34 @@ export async function runSuggestLayout({
   loadClassifierFn?: LoadClassifierFn;
   onStatus?: (message: string) => void;
   signal?: AbortSignal | null;
-}): Promise<SuggestLayoutResult> {
+}): Promise<SuggestLayoutOutcome> {
   if (!String(markdown || "").trim()) {
-    return suggestLayoutForNote("", null, LAYOUTS);
+    const empty = await suggestLayoutForNote("", null, LAYOUTS);
+    return { ...empty, aiError: null, aiDebug: "" };
   }
   onStatus?.("Matching best layout…");
-  const { classifier } = await tryLoadLayaClassifier({ loadClassifierFn, onStatus, signal });
-  return suggestLayoutForNote(markdown, classifier, LAYOUTS);
+  const { classifier, error } = await tryLoadLayaClassifier({
+    loadClassifierFn,
+    onStatus,
+    signal,
+    requireWebGpu: true
+  });
+
+  if (error || !classifier) {
+    const err = error ?? new Error("WebGPU isn't available in this browser.");
+    const aiDebug = await ensureWebGpuFailureCaptured("layoutSuggest", err).catch(() => "");
+    const fallbackResult = await suggestLayoutForNote(markdown, null, LAYOUTS);
+    return { ...fallbackResult, aiError: err, aiDebug };
+  }
+
+  try {
+    const result = await suggestLayoutForNote(markdown, classifier, LAYOUTS);
+    return { ...result, aiError: null, aiDebug: "" };
+  } catch (err) {
+    const aiDebug = await ensureWebGpuFailureCaptured("layoutSuggest", err).catch(() => "");
+    const fallbackResult = await suggestLayoutForNote(markdown, null, LAYOUTS);
+    return { ...fallbackResult, aiError: err, aiDebug };
+  }
 }
 
 export interface MatchLayoutsDialogOutcome {

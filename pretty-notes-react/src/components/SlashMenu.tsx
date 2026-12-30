@@ -59,6 +59,7 @@ export function SlashMenu({
                 return (
                   <button
                     key={item.id}
+                    id={`pnr-slash-opt-${item.id}`}
                     type="button"
                     role="option"
                     aria-selected={isActive}

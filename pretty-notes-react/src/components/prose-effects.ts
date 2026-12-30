@@ -7,11 +7,13 @@ import {
 export function applyProseEffects({
   root,
   diagramPrefix,
+  readOnly = false,
   onMermaidExported,
   isCancelled
 }: {
   root: HTMLElement;
   diagramPrefix: string;
+  readOnly?: boolean;
   onMermaidExported?: (ok: boolean) => void;
   isCancelled: () => boolean;
 }): void {
@@ -25,7 +27,7 @@ export function applyProseEffects({
 
   const checkboxes = root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
   checkboxes.forEach((cb, cbIdx) => {
-    cb.disabled = false;
+    cb.disabled = readOnly;
     cb.dataset.cbIdx = String(cbIdx);
     const li = cb.closest("li");
     if (li) {

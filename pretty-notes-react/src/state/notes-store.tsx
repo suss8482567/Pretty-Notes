@@ -18,7 +18,8 @@ import {
 import {
   clearWorkspaceStorage,
   mergeImportedNotes,
-  parseNotesBackupJson
+  parseNotesBackupJson,
+  resolveImportedCustomTemplates
 } from "../core/storage/backup.ts";
 import type { BackupImportMode } from "../core/storage/backup.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
@@ -76,18 +77,48 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     loadCustomTemplatesState()
   );
   const [testTextNewNote, setTestTextNewNoteState] = useState<boolean>(() =>
-    Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, true))
+    Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, false))
   );
 
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const lastDeletedRef = useRef<DeletedNoteEntry | null>(null);
-  const saverRef = useRef(createDebouncedSaver<NoteRecord[]>(NOTE_KEYS.notes, 200));
 
-  const persistNotesNow = useCallback((next: NoteRecord[]) => {
-    saverRef.current.cancel();
-    saveJSON(NOTE_KEYS.notes, next);
-  }, []);
+  const notifyStorageError = useCallback(() => {
+    notify({
+      level: "error",
+      title: "Could not save notes",
+      message: "Browser storage is full or unavailable. Export a backup so you don't lose edits.",
+      dedupeKey: "storage-quota-error",
+      sticky: true
+    });
+  }, [notify]);
+
+  const notifyStorageErrorRef = useRef(notifyStorageError);
+  notifyStorageErrorRef.current = notifyStorageError;
+
+  const saverRef = useRef(
+    createDebouncedSaver<NoteRecord[]>(NOTE_KEYS.notes, 200, saveJSON, () =>
+      notifyStorageErrorRef.current()
+    )
+  );
+
+  const saveOrWarn = useCallback(
+    <T,>(key: string, value: T): boolean => {
+      const ok = saveJSON(key, value);
+      if (!ok) notifyStorageError();
+      return ok;
+    },
+    [notifyStorageError]
+  );
+
+  const persistNotesNow = useCallback(
+    (next: NoteRecord[]) => {
+      saverRef.current.cancel();
+      saveOrWarn(NOTE_KEYS.notes, next);
+    },
+    [saveOrWarn]
+  );
 
   const flushSaves = useCallback(() => {
     saverRef.current.flush();
@@ -108,7 +139,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       } else if (e.key === NOTE_KEYS.customTemplates) {
         setCustomTemplates(loadCustomTemplatesState());
       } else if (e.key === NOTE_KEYS.testTextNewNote) {
-        setTestTextNewNoteState(Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, true)));
+        setTestTextNewNoteState(Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, false)));
       }
     };
 
@@ -128,9 +159,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       flushSaves();
       if (!notesRef.current.some(n => n.id === noteId)) return;
       setActiveNoteId(noteId);
-      saveJSON(NOTE_KEYS.activeId, noteId);
+      saveOrWarn(NOTE_KEYS.activeId, noteId);
     },
-    [flushSaves]
+    [flushSaves, saveOrWarn]
   );
 
   const createNote = useCallback(
@@ -155,10 +186,10 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setNotes(next);
       setActiveNoteId(created.id);
       persistNotesNow(next);
-      saveJSON(NOTE_KEYS.activeId, created.id);
+      saveOrWarn(NOTE_KEYS.activeId, created.id);
       return created;
     },
-    [flushSaves, persistNotesNow]
+    [flushSaves, persistNotesNow, saveOrWarn]
   );
 
   const updateNoteBody = useCallback(
@@ -248,14 +279,15 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         updatedAt: Date.now()
       };
       const next = [copy, ...notesRef.current];
+      notesRef.current = next;
       setNotes(next);
       setActiveNoteId(copy.id);
       persistNotesNow(next);
-      saveJSON(NOTE_KEYS.activeId, copy.id);
+      saveOrWarn(NOTE_KEYS.activeId, copy.id);
       notify({ level: "success", message: "Note duplicated." });
       return copy;
     },
-    [flushSaves, notify, persistNotesNow]
+    [flushSaves, notify, persistNotesNow, saveOrWarn]
   );
 
   const undoDelete = useCallback(() => {
@@ -265,12 +297,13 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const current = notesRef.current.filter(n => n.id !== entry.note.id);
     const insertAt = Math.max(0, Math.min(entry.index, current.length));
     const next = [...current.slice(0, insertAt), entry.note, ...current.slice(insertAt)];
+    notesRef.current = next;
     setNotes(next);
     setActiveNoteId(entry.note.id);
     persistNotesNow(next);
-    saveJSON(NOTE_KEYS.activeId, entry.note.id);
+    saveOrWarn(NOTE_KEYS.activeId, entry.note.id);
     notify({ level: "info", message: "Note restored." });
-  }, [notify, persistNotesNow]);
+  }, [notify, persistNotesNow, saveOrWarn]);
 
   const deleteNote = useCallback(
     (noteId: string) => {
@@ -284,17 +317,19 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       if (notesRef.current.length <= 1) {
         const cleared: NoteRecord = { id: target.id, body: "", updatedAt: Date.now() };
         const next = [cleared];
+        notesRef.current = next;
         setNotes(next);
         setActiveNoteId(cleared.id);
         persistNotesNow(next);
-        saveJSON(NOTE_KEYS.activeId, cleared.id);
+        saveOrWarn(NOTE_KEYS.activeId, cleared.id);
       } else {
         const next = notesRef.current.filter(n => n.id !== noteId);
         const fallback = next[Math.min(idx, next.length - 1)].id;
+        notesRef.current = next;
         setNotes(next);
         setActiveNoteId(prev => (prev === noteId ? fallback : prev));
         persistNotesNow(next);
-        saveJSON(NOTE_KEYS.activeId, fallback);
+        saveOrWarn(NOTE_KEYS.activeId, fallback);
       }
 
       notify({
@@ -304,7 +339,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         action: { label: "Undo Delete", onClick: undoDelete }
       });
     },
-    [flushSaves, notify, persistNotesNow, undoDelete]
+    [flushSaves, notify, persistNotesNow, saveOrWarn, undoDelete]
   );
 
   const exportNote = useCallback(
@@ -333,10 +368,13 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     [activeNoteId, createNote, notify, testTextNewNote, updateNoteLayout]
   );
 
-  const setTestTextNewNote = useCallback((enabled: boolean) => {
-    setTestTextNewNoteState(enabled);
-    saveJSON(NOTE_KEYS.testTextNewNote, enabled);
-  }, []);
+  const setTestTextNewNote = useCallback(
+    (enabled: boolean) => {
+      setTestTextNewNoteState(enabled);
+      saveOrWarn(NOTE_KEYS.testTextNewNote, enabled);
+    },
+    [saveOrWarn]
+  );
 
   const saveCustomTemplate = useCallback(
     (name: string, body: string, desc = "Saved custom template"): CustomTemplate => {
@@ -348,25 +386,25 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       };
       setCustomTemplates(prev => {
         const next = [tpl, ...prev];
-        saveJSON(NOTE_KEYS.customTemplates, next);
+        saveOrWarn(NOTE_KEYS.customTemplates, next);
         return next;
       });
       notify({ level: "success", message: `Saved template "${tpl.name}".` });
       return tpl;
     },
-    [notify]
+    [notify, saveOrWarn]
   );
 
   const deleteCustomTemplate = useCallback(
     (templateId: string) => {
       setCustomTemplates(prev => {
         const next = prev.filter(t => t.id !== templateId);
-        saveJSON(NOTE_KEYS.customTemplates, next);
+        saveOrWarn(NOTE_KEYS.customTemplates, next);
         return next;
       });
       notify({ level: "info", message: "Template removed." });
     },
-    [notify]
+    [notify, saveOrWarn]
   );
 
   const reloadFromStorage = useCallback(() => {
@@ -376,7 +414,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     setNotes(reloaded.notes);
     setActiveNoteId(reloaded.activeNoteId);
     setCustomTemplates(loadCustomTemplatesState());
-    setTestTextNewNoteState(Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, true)));
+    setTestTextNewNoteState(Boolean(loadJSON<boolean>(NOTE_KEYS.testTextNewNote, false)));
   }, []);
 
   const importNotesBackup = useCallback(
@@ -405,18 +443,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
       setNotes(merged.notes);
       setActiveNoteId(merged.activeNoteId);
       persistNotesNow(merged.notes);
-      saveJSON(NOTE_KEYS.activeId, merged.activeNoteId);
+      saveOrWarn(NOTE_KEYS.activeId, merged.activeNoteId);
 
-      if (parsed.customTemplates && parsed.customTemplates.length > 0) {
-        const nextTemplates =
-          mode === "replace"
-            ? parsed.customTemplates
-            : [
-                ...parsed.customTemplates.filter(t => !customTemplates.some(ex => ex.id === t.id)),
-                ...customTemplates
-              ];
+      const nextTemplates = resolveImportedCustomTemplates({
+        existingTemplates: customTemplates,
+        importedTemplates: parsed.customTemplates,
+        mode
+      });
+      if (nextTemplates !== null) {
         setCustomTemplates(nextTemplates);
-        saveJSON(NOTE_KEYS.customTemplates, nextTemplates);
+        saveOrWarn(NOTE_KEYS.customTemplates, nextTemplates);
       }
 
       notify({
@@ -430,16 +466,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
             setNotes(prevSnapshot.notes);
             setActiveNoteId(prevSnapshot.activeId);
             persistNotesNow(prevSnapshot.notes);
-            saveJSON(NOTE_KEYS.activeId, prevSnapshot.activeId);
+            saveOrWarn(NOTE_KEYS.activeId, prevSnapshot.activeId);
             setCustomTemplates(prevSnapshot.templates);
-            saveJSON(NOTE_KEYS.customTemplates, prevSnapshot.templates);
+            saveOrWarn(NOTE_KEYS.customTemplates, prevSnapshot.templates);
             notify({ level: "info", message: "Restored previous notes library." });
           }
         }
       });
       return true;
     },
-    [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow]
+    [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow, saveOrWarn]
   );
 
   const clearNotesData = useCallback(() => {
@@ -447,7 +483,8 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     const prevSnapshot = {
       notes: structuredClone(notesRef.current),
       activeId: activeNoteId,
-      templates: structuredClone(customTemplates)
+      templates: structuredClone(customTemplates),
+      testTextNewNote
     };
     clearWorkspaceStorage(typeof localStorage !== "undefined" ? localStorage : undefined, "notes");
     const blankNote: NoteRecord = { id: generateId(), body: "", updatedAt: Date.now() };
@@ -456,9 +493,9 @@ export function NotesProvider({ children }: { children: ReactNode }) {
     setNotes(nextNotes);
     setActiveNoteId(blankNote.id);
     setCustomTemplates([]);
-    setTestTextNewNoteState(true);
+    setTestTextNewNoteState(false);
     persistNotesNow(nextNotes);
-    saveJSON(NOTE_KEYS.activeId, blankNote.id);
+    saveOrWarn(NOTE_KEYS.activeId, blankNote.id);
 
     notify({
       level: "warning",
@@ -471,14 +508,16 @@ export function NotesProvider({ children }: { children: ReactNode }) {
           setNotes(prevSnapshot.notes);
           setActiveNoteId(prevSnapshot.activeId);
           setCustomTemplates(prevSnapshot.templates);
+          setTestTextNewNoteState(prevSnapshot.testTextNewNote);
           persistNotesNow(prevSnapshot.notes);
-          saveJSON(NOTE_KEYS.activeId, prevSnapshot.activeId);
-          saveJSON(NOTE_KEYS.customTemplates, prevSnapshot.templates);
+          saveOrWarn(NOTE_KEYS.activeId, prevSnapshot.activeId);
+          saveOrWarn(NOTE_KEYS.customTemplates, prevSnapshot.templates);
+          saveOrWarn(NOTE_KEYS.testTextNewNote, prevSnapshot.testTextNewNote);
           notify({ level: "info", message: "Restored cleared notes and templates." });
         }
       }
     });
-  }, [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow]);
+  }, [activeNoteId, customTemplates, flushSaves, notify, persistNotesNow, saveOrWarn, testTextNewNote]);
 
   const activeNote = useMemo(
     () => notes.find(n => n.id === activeNoteId) ?? notes[0],

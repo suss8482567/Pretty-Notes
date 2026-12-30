@@ -8,7 +8,8 @@ import {
   buildNotesBackupJson,
   clearWorkspaceStorage,
   mergeImportedNotes,
-  parseNotesBackupJson
+  parseNotesBackupJson,
+  resolveImportedCustomTemplates
 } from "../src/core/storage/backup.ts";
 import { buildStorageBackupJson } from "../src/core/storage/inspector.ts";
 import { GLOBAL_KEYS, NOTE_KEYS } from "../src/core/storage/keys.ts";
@@ -126,6 +127,44 @@ describe("notes backup & restore", () => {
     });
     assert.equal(replaced.notes.length, 1);
     assert.equal(replaced.activeNoteId, "new-1");
+  });
+
+  it("clears or replaces custom templates in replace mode and deduplicates in merge mode", () => {
+    assert.deepEqual(
+      resolveImportedCustomTemplates({
+        existingTemplates: sampleTemplates,
+        importedTemplates: undefined,
+        mode: "replace"
+      }),
+      []
+    );
+    assert.deepEqual(
+      resolveImportedCustomTemplates({
+        existingTemplates: sampleTemplates,
+        importedTemplates: [],
+        mode: "replace"
+      }),
+      []
+    );
+    assert.equal(
+      resolveImportedCustomTemplates({
+        existingTemplates: sampleTemplates,
+        importedTemplates: undefined,
+        mode: "merge"
+      }),
+      null
+    );
+    const mergedTemplates = resolveImportedCustomTemplates({
+      existingTemplates: sampleTemplates,
+      importedTemplates: [
+        sampleTemplates[0],
+        { id: "c-2", name: "Retro", desc: "Sprint retro", body: "## Went well\n" }
+      ],
+      mode: "merge"
+    });
+    assert.equal(mergedTemplates?.length, 2);
+    assert.equal(mergedTemplates?.[0].id, "c-2");
+    assert.equal(mergedTemplates?.[1].id, "c-1");
   });
 });
 

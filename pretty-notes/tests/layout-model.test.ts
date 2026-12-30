@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROMPTS } from "../js/constants.js";
+import { loadOptionalLayoutClassifier, runWithBusyLayout } from "../js/layout-gpu.js";
 import { buildLayoutPromptInstruction, createLayoutScaffold } from "../js/layout-scaffold.js";
 import {
   appendSectionToMarkdown,
@@ -334,4 +335,35 @@ test("AI template prompt includes active layout box names", () => {
   const promptFn = PROMPTS.template as (tpl: string, layout?: Layout) => string;
   assert.ok(promptFn("## Existing", science).includes("Key Terms"));
   assert.equal(buildLayoutPromptInstruction({ id: "plain", boxes: [] }), "");
+});
+
+test("layout-gpu skips classifier load without usable WebGPU adapter and clears busy on error", async () => {
+  let loadCalled = false;
+  const skipped = await loadOptionalLayoutClassifier({
+    isMobileViewport: () => false,
+    hasUsableWebGpuAdapterFn: async () => false,
+    loadClassifierFn: async () => {
+      loadCalled = true;
+      return async () => ({ labels: ["Other"], scores: [1] });
+    },
+    onProgress: () => {}
+  });
+  assert.equal(loadCalled, false);
+  assert.equal(skipped, null);
+
+  let busy = false;
+  await assert.rejects(
+    () =>
+      runWithBusyLayout({
+        isBusy: () => busy,
+        setBusy: (next: boolean) => {
+          busy = next;
+        },
+        task: async () => {
+          throw new Error("Quota exceeded");
+        }
+      }),
+    /Quota exceeded/
+  );
+  assert.equal(busy, false);
 });

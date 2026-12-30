@@ -90,7 +90,7 @@ export const BlockEditor = forwardRef<
 
   useEffect(() => {
     const editing = activeEdit !== null;
-    onEditingChange(editing && activeEdit?.editorKind !== "mermaid");
+    onEditingChange(editing);
     setIsEditing(editing);
   }, [activeEdit, onEditingChange, setIsEditing]);
 

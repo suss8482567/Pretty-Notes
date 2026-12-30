@@ -74,11 +74,27 @@ export interface NotificationsContextValue {
 const MAX_ACTIVE_TOASTS = 6;
 const MAX_HISTORY = 40;
 
+let sharedAudioContext: AudioContext | null = null;
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === "closed") {
+    sharedAudioContext = new AudioCtx();
+  }
+  if (sharedAudioContext.state === "suspended") {
+    void sharedAudioContext.resume().catch(() => {});
+  }
+  return sharedAudioContext;
+}
+
 function playGentleTone(level: ToastLevel): void {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -86,10 +102,13 @@ function playGentleTone(level: ToastLevel): void {
     gain.gain.value = 0.03;
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start();
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
     osc.stop(ctx.currentTime + 0.17);
-    setTimeout(() => ctx.close().catch(() => {}), 250);
   } catch {
     // Ignore blocked audio contexts.
   }
@@ -103,9 +122,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ActiveToast[]>([]);
   const [announcement, setAnnouncement] = useState("");
   const isEditingRef = useRef(false);
+  const historyDirtyRef = useRef(false);
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    if (!historyDirtyRef.current) return;
+    historyDirtyRef.current = false;
+    saveJSON(GLOBAL_KEYS.notifHistory, history);
+  }, [history]);
 
   const clearTimer = useCallback((id: string) => {
     const existing = timersRef.current.get(id);
@@ -187,11 +213,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         ...(payload.source ? { source: payload.source } : {}),
         ts: now
       };
-      setHistory(prev => {
-        const next = [record, ...prev].slice(0, MAX_HISTORY);
-        saveJSON(GLOBAL_KEYS.notifHistory, next);
-        return next;
-      });
+      historyDirtyRef.current = true;
+      setHistory(prev => [record, ...prev].slice(0, MAX_HISTORY));
 
       setAnnouncement(title ? `${title}: ${message}` : message);
       if (currentPrefs.soundEnabled) playGentleTone(level);
@@ -265,8 +288,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearHistory = useCallback(() => {
+    historyDirtyRef.current = true;
     setHistory([]);
-    saveJSON(GLOBAL_KEYS.notifHistory, []);
   }, []);
 
   const setIsEditing = useCallback((editing: boolean) => {

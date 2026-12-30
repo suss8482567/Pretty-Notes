@@ -261,7 +261,34 @@ export function PhoneNoteActionsSheet({
   onDelete: (noteId: string) => void;
 }) {
   const [holding, setHolding] = useState(false);
+  const [confirmArmed, setConfirmArmed] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const holdSourceRef = useRef<"pointer" | "keyboard" | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const cancelConfirmBtnRef = useRef<HTMLButtonElement>(null);
+
+  const cancelHold = () => {
+    setHolding(false);
+    holdSourceRef.current = null;
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!open) {
+      cancelHold();
+      setConfirmArmed(false);
+      suppressNextClickRef.current = false;
+    }
+  }, [open, note?.id]);
+
+  useEffect(() => {
+    if (confirmArmed) {
+      requestAnimationFrame(() => cancelConfirmBtnRef.current?.focus());
+    }
+  }, [confirmArmed]);
 
   useEffect(() => {
     return () => {
@@ -271,23 +298,21 @@ export function PhoneNoteActionsSheet({
 
   if (!note) return null;
   const noteTitle = deriveTitle(note.body, note.title || "");
+  const deleteHintId = `pnr-del-hint-${note.id}`;
 
-  const startHold = () => {
-    setHolding(true);
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      setHolding(false);
-      onClose();
-      onDelete(note.id);
-    }, 950);
+  const commitDelete = () => {
+    cancelHold();
+    setConfirmArmed(false);
+    onClose();
+    onDelete(note.id);
   };
 
-  const cancelHold = () => {
-    setHolding(false);
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+  const startHold = (source: "pointer" | "keyboard") => {
+    if (holdSourceRef.current === source && timerRef.current !== null) return;
+    holdSourceRef.current = source;
+    setHolding(true);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(commitDelete, 950);
   };
 
   return (
@@ -318,31 +343,94 @@ export function PhoneNoteActionsSheet({
         </button>
 
         <div className="pt-3 mt-1">
-          <button
-            type="button"
-            onPointerDown={startHold}
-            onPointerUp={cancelHold}
-            onPointerLeave={cancelHold}
-            onPointerCancel={cancelHold}
-            onKeyDown={e => {
-              if (e.key === "Enter") {
-                onClose();
-                onDelete(note.id);
-              }
-            }}
-            className="min-h-12 w-full px-4 rounded-xl bg-err-soft text-err font-semibold text-[14.5px] inline-flex items-center justify-center gap-2 relative overflow-hidden select-none cursor-pointer"
-          >
-            <span
-              aria-hidden="true"
-              className={`absolute inset-0 bg-err/20 origin-left transition-transform ${
-                holding ? "scale-x-100 duration-950 ease-linear" : "scale-x-0 duration-150 ease-[var(--pnr-ease-out)]"
-              }`}
-            />
-            <Icon name="trash" className="w-4 h-4 relative z-10" />
-            <span className="relative z-10">
-              {holding ? "Keep holding to delete…" : "Hold to delete note"}
-            </span>
-          </button>
+          {confirmArmed ? (
+            <div className="flex flex-col gap-2.5" role="region" aria-label="Confirm delete note">
+              <p role="status" aria-live="polite" className="text-[13px] text-ink leading-snug">
+                Delete "{noteTitle}"? You can undo right after deleting.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  ref={cancelConfirmBtnRef}
+                  type="button"
+                  onClick={() => setConfirmArmed(false)}
+                  className="flex-1 min-h-11 px-4 rounded-xl text-[14px] font-medium text-muted hover:text-ink hover:bg-panel-hover/65 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={commitDelete}
+                  aria-label={`Confirm delete "${noteTitle}"`}
+                  className="flex-1 min-h-11 px-4 rounded-xl bg-err text-[var(--pnr-on)] text-[14px] font-semibold hover:opacity-90 transition-opacity inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Icon name="trash" className="w-4 h-4 shrink-0" />
+                  <span>Confirm delete</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                aria-describedby={deleteHintId}
+                onPointerDown={e => {
+                  if (e.pointerType === "mouse" && e.button !== 0) return;
+                  suppressNextClickRef.current = true;
+                  startHold("pointer");
+                }}
+                onPointerUp={() => {
+                  if (holdSourceRef.current === "pointer") cancelHold();
+                }}
+                onPointerLeave={() => {
+                  if (holdSourceRef.current === "pointer") cancelHold();
+                }}
+                onPointerCancel={() => {
+                  if (holdSourceRef.current === "pointer") cancelHold();
+                }}
+                onKeyDown={e => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  if (!e.repeat) startHold("keyboard");
+                }}
+                onKeyUp={e => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  if (holdSourceRef.current === "keyboard") {
+                    e.preventDefault();
+                    cancelHold();
+                    setConfirmArmed(true);
+                  }
+                }}
+                onBlur={() => {
+                  if (holdSourceRef.current) cancelHold();
+                }}
+                onClick={e => {
+                  if (suppressNextClickRef.current) {
+                    suppressNextClickRef.current = false;
+                    return;
+                  }
+                  if (e.detail === 0 || holdSourceRef.current === null) {
+                    cancelHold();
+                    setConfirmArmed(true);
+                  }
+                }}
+                className="min-h-12 w-full px-4 rounded-xl bg-err-soft text-err font-semibold text-[14.5px] inline-flex items-center justify-center gap-2 relative overflow-hidden select-none cursor-pointer"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-0 bg-err/20 origin-left transition-transform ${
+                    holding ? "scale-x-100 duration-950 ease-linear" : "scale-x-0 duration-150 ease-[var(--pnr-ease-out)]"
+                  }`}
+                />
+                <Icon name="trash" className="w-4 h-4 relative z-10" />
+                <span className="relative z-10">
+                  {holding ? "Keep holding to delete…" : "Hold to delete note"}
+                </span>
+              </button>
+              <p id={deleteHintId} className="mt-1.5 text-[11.5px] text-muted text-center">
+                Hold with touch or Space/Enter, or press once to confirm deletion.
+              </p>
+            </>
+          )}
         </div>
       </div>
     </PhoneBottomSheet>

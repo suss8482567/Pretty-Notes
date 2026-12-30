@@ -227,6 +227,7 @@ describe("subject layouts", () => {
     });
     assert.equal(suggested.usedLaya, false);
     assert.equal(suggested.best?.layoutId, "language");
+    assert.ok(suggested.aiError instanceof Error);
 
     const dialogErr = await runMatchLayoutsForDialog({
       markdown: "## Theorem\nProof by induction",

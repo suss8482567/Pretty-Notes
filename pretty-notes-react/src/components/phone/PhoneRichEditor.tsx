@@ -10,10 +10,11 @@ import {
 import { NOTE_KEYS } from "../../core/storage/keys.ts";
 import type { NoteRecord } from "../../core/storage/keys.ts";
 import { loadJSON, saveJSON } from "../../core/storage/adapter.ts";
-import { extractEditableTitle, formatDateTimeLabel } from "../../core/storage/notes.ts";
+import { formatDateTimeLabel } from "../../core/storage/notes.ts";
 import { computeNoteStats } from "../../core/storage/preferences.ts";
 import {
   createHistoryStack,
+  hasLeadingMarkdownH1,
   joinDocumentSegments,
   serializeRichElementToMarkdown,
   splitDocumentSegments,
@@ -51,6 +52,7 @@ export interface PhoneRichEditorHandle {
   undo: () => void;
   redo: () => void;
   commit: () => void;
+  focusTitle: () => void;
   focusBody: () => void;
   blurAll: () => void;
   applyFormat: (cmd: PhoneRichFormatCommand) => void;
@@ -115,6 +117,9 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
     const blurTimerRef = useRef<number | null>(null);
     const pinchTimerRef = useRef<number | null>(null);
     const pinchStartRef = useRef<{ size: number; dist: number } | null>(null);
+    const pinchDirtyRef = useRef(false);
+    const mobileFontSizeRef = useRef(mobileFontSize);
+    mobileFontSizeRef.current = mobileFontSize;
     const metaSwipeRef = useRef<{ x: number; y: number } | null>(null);
     const historyRef = useRef(createHistoryStack(80));
     const historyPushTimerRef = useRef<number | null>(null);
@@ -125,7 +130,8 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
     );
     const segmentKey = useMemo(() => segments.map(s => s.type).join("|"), [segments]);
     const stats = useMemo(() => computeNoteStats(note.body || ""), [note.body]);
-    const editableTitle = useMemo(() => extractEditableTitle(note), [note]);
+    const explicitTitle = typeof note.title === "string" ? note.title : "";
+    const showSeparateTitle = Boolean(explicitTitle.trim()) || !hasLeadingMarkdownH1(note.body || "");
 
     const syncHistoryFlags = useCallback(() => {
       onHistoryStateChange(historyRef.current.canUndo(), historyRef.current.canRedo());
@@ -135,7 +141,7 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
       const switched = lastSyncedNoteRef.current.id !== note.id;
       const bodyChangedExternally = lastSyncedNoteRef.current.body !== note.body;
       if (switched) {
-        historyRef.current.reset({ title: extractEditableTitle(note), body: note.body });
+        historyRef.current.reset({ title: typeof note.title === "string" ? note.title : "", body: note.body });
         lastSyncedNoteRef.current = { id: note.id, body: note.body };
         setDomRevision(r => r + 1);
         syncHistoryFlags();
@@ -155,10 +161,75 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
 
     useEffect(() => {
       const el = titleRef.current;
-      if (!el) return;
+      if (!el || !showSeparateTitle) return;
       el.style.height = "auto";
       el.style.height = `${el.scrollHeight}px`;
-    }, [editableTitle, note.id]);
+    }, [explicitTitle, note.id, showSeparateTitle]);
+
+    useEffect(() => {
+      const flow = flowRef.current;
+      if (!flow) return;
+
+      const onTouchStart = (e: TouchEvent) => {
+        if (e.touches.length !== 2) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("[data-pnr-mmd-card]")) return;
+        const [a, b] = [e.touches[0], e.touches[1]];
+        pinchStartRef.current = {
+          size: mobileFontSizeRef.current,
+          dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
+        };
+        pinchDirtyRef.current = false;
+      };
+
+      const onTouchMove = (e: TouchEvent) => {
+        if (e.touches.length !== 2 || !pinchStartRef.current) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("[data-pnr-mmd-card]")) return;
+        if (e.cancelable) e.preventDefault();
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+        const next = computeFontPinchSize({
+          startSize: pinchStartRef.current.size,
+          startDistance: pinchStartRef.current.dist,
+          currentDistance: dist,
+          min: MIN_MOBILE_FONT,
+          max: MAX_MOBILE_FONT
+        });
+        if (next !== mobileFontSizeRef.current) {
+          mobileFontSizeRef.current = next;
+          setMobileFontSize(next);
+          pinchDirtyRef.current = true;
+        }
+        setPinchFeedbackVisible(true);
+        if (pinchTimerRef.current) window.clearTimeout(pinchTimerRef.current);
+        pinchTimerRef.current = window.setTimeout(() => setPinchFeedbackVisible(false), 1100);
+      };
+
+      const finishPinch = (e: TouchEvent) => {
+        if (!pinchStartRef.current || e.touches.length >= 2) return;
+        pinchStartRef.current = null;
+        if (pinchDirtyRef.current) {
+          pinchDirtyRef.current = false;
+          saveJSON(NOTE_KEYS.mobileFontSize, mobileFontSizeRef.current);
+        }
+      };
+
+      flow.addEventListener("touchstart", onTouchStart, { passive: true });
+      flow.addEventListener("touchmove", onTouchMove, { passive: false });
+      flow.addEventListener("touchend", finishPinch);
+      flow.addEventListener("touchcancel", finishPinch);
+      return () => {
+        flow.removeEventListener("touchstart", onTouchStart);
+        flow.removeEventListener("touchmove", onTouchMove);
+        flow.removeEventListener("touchend", finishPinch);
+        flow.removeEventListener("touchcancel", finishPinch);
+        if (pinchDirtyRef.current) {
+          pinchDirtyRef.current = false;
+          saveJSON(NOTE_KEYS.mobileFontSize, mobileFontSizeRef.current);
+        }
+      };
+    }, []);
 
     const serializeAllToMarkdown = useCallback((): string => {
       const merged: DocumentSegment[] = segments.map((seg, idx) => {
@@ -177,12 +248,12 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
         if (opts?.recordHistory !== false) {
           if (historyPushTimerRef.current) window.clearTimeout(historyPushTimerRef.current);
           historyPushTimerRef.current = window.setTimeout(() => {
-            historyRef.current.push({ title: editableTitle, body: nextMd });
+            historyRef.current.push({ title: explicitTitle, body: nextMd });
             syncHistoryFlags();
           }, 260);
         }
       },
-      [editableTitle, note.id, onUpdateBody, serializeAllToMarkdown, syncHistoryFlags]
+      [explicitTitle, note.id, onUpdateBody, serializeAllToMarkdown, syncHistoryFlags]
     );
 
     const refreshFormatState = useCallback(
@@ -245,6 +316,20 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
         undo: () => applySnapshot(historyRef.current.undo()),
         redo: () => applySnapshot(historyRef.current.redo()),
         commit: () => commitZonesToNote({ immediate: true }),
+        focusTitle: () => {
+          if (showSeparateTitle && titleRef.current) {
+            titleRef.current.focus();
+            const len = titleRef.current.value.length;
+            titleRef.current.setSelectionRange?.(len, len);
+            return;
+          }
+          const { zone } = getTargetZone();
+          if (zone) {
+            zone.focus();
+            const heading = zone.querySelector<HTMLElement>("h1");
+            placeCaretAtEnd(heading ?? zone);
+          }
+        },
         focusBody: () => {
           const { zone } = getTargetZone();
           if (zone) {
@@ -275,7 +360,7 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
             const afterIdx = slashCtx?.segIdx ?? lastActiveZoneSegRef.current;
             const res = insertDocumentSegmentAfter(cleanedMd, afterIdx, snippet.text, snippet.blockKind);
             lastSyncedNoteRef.current = { id: note.id, body: res.markdown };
-            historyRef.current.push({ title: editableTitle, body: res.markdown });
+            historyRef.current.push({ title: explicitTitle, body: res.markdown });
             syncHistoryFlags();
             onUpdateBody(res.markdown, { immediate: true });
             setDomRevision(r => r + 1);
@@ -310,79 +395,50 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
         getSelectionScope: () => getRichSelectionScope(serializeAllToMarkdown(), [...zoneRefs.current.values()])
       }),
       [
-        applySnapshot, commitZonesToNote, editableTitle, getTargetZone, note.id,
+        applySnapshot, commitZonesToNote, explicitTitle, getTargetZone, note.id,
         onEditingChange, onFormatStateChange, onOpenMermaidSheet, onOpenTableSheet,
-        onUpdateBody, refreshFormatState, serializeAllToMarkdown, syncHistoryFlags
+        onUpdateBody, refreshFormatState, serializeAllToMarkdown, showSeparateTitle, syncHistoryFlags
       ]
     );
 
     return (
       <div
         ref={flowRef}
-        onTouchStart={e => {
-          if (e.touches.length === 2) {
-            const [a, b] = [e.touches[0], e.touches[1]];
-            pinchStartRef.current = {
-              size: mobileFontSize,
-              dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
-            };
-          }
-        }}
-        onTouchMove={e => {
-          if (e.touches.length !== 2 || !pinchStartRef.current) return;
-          const [a, b] = [e.touches[0], e.touches[1]];
-          const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
-          const next = computeFontPinchSize({
-            startSize: pinchStartRef.current.size,
-            startDistance: pinchStartRef.current.dist,
-            currentDistance: dist,
-            min: MIN_MOBILE_FONT,
-            max: MAX_MOBILE_FONT
-          });
-          if (next !== mobileFontSize) {
-            setMobileFontSize(next);
-            saveJSON(NOTE_KEYS.mobileFontSize, next);
-          }
-          setPinchFeedbackVisible(true);
-          if (pinchTimerRef.current) window.clearTimeout(pinchTimerRef.current);
-          pinchTimerRef.current = window.setTimeout(() => setPinchFeedbackVisible(false), 1100);
-        }}
-        onTouchEnd={() => {
-          pinchStartRef.current = null;
-        }}
         className="pnr-mobile-flow mx-auto w-full max-w-[68ch] px-5 pt-[78px] pb-[128px] flex flex-col"
         style={{ "--mobile-editor-size": `${mobileFontSize}px` } as React.CSSProperties}
       >
-        <textarea
-          ref={titleRef}
-          rows={1}
-          value={editableTitle}
-          placeholder="Untitled note"
-          aria-label="Note title"
-          onFocus={() => {
-            if (blurTimerRef.current) {
-              window.clearTimeout(blurTimerRef.current);
-              blurTimerRef.current = null;
-            }
-            onEditingChange(true);
-          }}
-          onBlur={handleBlurWithin}
-          onChange={e => {
-            onTypingActivity();
-            onUpdateTitle(e.target.value);
-          }}
-          onKeyDown={e => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              const firstZone = zoneRefs.current.get(0);
-              if (firstZone) {
-                firstZone.focus();
-                placeCaretAtEnd(firstZone);
+        {showSeparateTitle && (
+          <textarea
+            ref={titleRef}
+            rows={1}
+            value={explicitTitle}
+            placeholder="Untitled note"
+            aria-label="Note title"
+            onFocus={() => {
+              if (blurTimerRef.current) {
+                window.clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = null;
               }
-            }
-          }}
-          className="w-full resize-none overflow-hidden bg-transparent border-0 p-0 font-serif text-[27px] font-bold leading-[1.2] tracking-[-0.02em] text-ink placeholder:text-muted/45 focus:outline-none"
-        />
+              onEditingChange(true);
+            }}
+            onBlur={handleBlurWithin}
+            onChange={e => {
+              onTypingActivity();
+              onUpdateTitle(e.target.value);
+            }}
+            onKeyDown={e => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const firstZone = zoneRefs.current.get(0);
+                if (firstZone) {
+                  firstZone.focus();
+                  placeCaretAtEnd(firstZone);
+                }
+              }
+            }}
+            className="w-full resize-none overflow-hidden bg-transparent border-0 p-0 font-serif text-[27px] font-bold leading-[1.2] tracking-[-0.02em] text-ink placeholder:text-muted/45 focus:outline-none"
+          />
+        )}
 
         <div
           onTouchStart={e => {
@@ -398,7 +454,7 @@ export const PhoneRichEditor = forwardRef<PhoneRichEditorHandle, PhoneRichEditor
             const dir = evaluateHeaderNoteSwipe({ dx: t.clientX - start.x, dy: t.clientY - start.y });
             if (dir !== 0) onStepNote(dir);
           }}
-          className="mt-2 mb-5 pb-3 border-b border-line/65 flex items-center justify-between gap-2 text-[12.5px] text-muted select-none touch-pan-y"
+          className={`${showSeparateTitle ? "mt-2" : "mt-0"} mb-5 pb-3 border-b border-line/65 flex items-center justify-between gap-2 text-[12.5px] text-muted select-none touch-pan-y`}
         >
           <span className="truncate">
             Updated {formatDateTimeLabel(note.updatedAt)} · {stats.words}{" "}

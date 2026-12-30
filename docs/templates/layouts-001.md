@@ -1,4 +1,4 @@
-Last updated: 2026-12-21
+Last updated: 2026-12-30
 
 # Subject layouts (desktop only)
 
@@ -10,7 +10,7 @@ Subject layouts turn a note's Markdown into named boxes on a 3-column desktop gr
 - `pretty-notes/js/layout-config.js` — loads the JSON configs at startup and exposes `LAYOUTS`, `PLAIN_LAYOUT`, `isLayoutId`, and `getLayoutConfig`.
 - `pretty-notes/js/layout-model.js` — pure parsing, serialization, section mapping, header rules, and Laya matching. No DOM imports.
 - `pretty-notes/js/layout-scaffold.js` — scaffold generator for new layout notes and the AI layout prompt instruction.
-- `pretty-notes/js/layout-apply.js` — applying, switching, and clearing layouts: scaffold creation, Laya loading, matching fallback, saving, and status messages.
+- `pretty-notes/js/layout-apply.js` — applying, switching, and clearing layouts: scaffold creation, `hasUsableWebGpuAdapter()` gating before Laya loading, `try/finally` busy-state cleanup, matching fallback, saving, and status messages.
 - `pretty-notes/js/layout-view.js` — desktop grid renderer, inline section editor, drag targets, and Move menu.
 - `pretty-notes/js/layout-controller.js` — note layout state, edit mode, drag/move handlers, inline section edits, and layout bar sync.
 - `pretty-notes/styles/layout-grid.css` — layout bar, grid, boxes, sections, editor, drop target, and move menu styles. Hidden at `<= 820px`.

@@ -178,6 +178,7 @@ export function MermaidPhoneCard({
       ) : svgHtml ? (
         <div
           ref={stageRef}
+          data-pnr-mmd-card="1"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}

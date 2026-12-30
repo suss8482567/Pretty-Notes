@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useAi, useAppearance, useNotes, useNotifications } from "../../state/index.ts";
+import { formatAiError } from "../../core/ai/runtime.ts";
 import { deriveTitle } from "../../core/storage/notes.ts";
 import { splitDocumentSegments } from "../../core/editor/rich-document.ts";
 import { buildNewLayoutNotePatch, runApplyLayout } from "../../state/layout-actions.ts";
@@ -206,7 +207,7 @@ export function PhoneShell() {
         onStepNote={behavior.handleStepNote}
         onTitleFocusRequest={() => {
           behavior.revealIslands();
-          scrollRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+          editorRef.current?.focusTitle();
         }}
         onUndo={() => editorRef.current?.undo()}
         onRedo={() => editorRef.current?.redo()}
@@ -403,15 +404,33 @@ export function PhoneShell() {
             layoutId,
             noteBody: activeNote.body,
             headerLabels: activeNote.layoutHeaderLabels
-          }).then(outcome => {
-            updateNoteLayout(activeNote.id, outcome.patch, { immediate: true });
-            notify({
-              level: outcome.toastLevel,
-              title: outcome.toastTitle,
-              message: outcome.toastMessage,
-              dedupeKey: "layout-apply"
+          })
+            .then(outcome => {
+              updateNoteLayout(activeNote.id, outcome.patch, { immediate: true });
+              notify({
+                level: outcome.toastLevel,
+                title: outcome.toastTitle,
+                message: outcome.toastMessage,
+                dedupeKey: "layout-apply"
+              });
+              if (outcome.aiError) {
+                notify({
+                  level: "error",
+                  title: "AI unavailable",
+                  message: formatAiError(outcome.aiError),
+                  details: outcome.aiDebug || undefined,
+                  action: { label: "Open Settings", onClick: () => openSettings("sec-ai-backend") }
+                });
+              }
+            })
+            .catch(err => {
+              notify({
+                level: "error",
+                title: "Layout failed",
+                message: err instanceof Error ? err.message : "Could not apply layout.",
+                dedupeKey: "layout-apply-error"
+              });
             });
-          });
         }}
         onNewLayoutNote={layoutId => {
           const patch = buildNewLayoutNotePatch(layoutId);

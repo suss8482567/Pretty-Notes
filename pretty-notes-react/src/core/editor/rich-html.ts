@@ -19,6 +19,10 @@ export interface MermaidSegment {
 
 export type DocumentSegment = TextSegment | TableSegment | MermaidSegment;
 
+export function hasLeadingMarkdownH1(body: string): boolean {
+  return /^\s*#\s+\S/.test(body || "");
+}
+
 export function splitDocumentSegments(md: string): DocumentSegment[] {
   const lines = (md || "").replace(/\r\n/g, "\n").split("\n");
   const segments: DocumentSegment[] = [];

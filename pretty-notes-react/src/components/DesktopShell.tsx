@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { SELECTION_SCOPED_ACTIONS } from "../core/ai/prompts.ts";
 import type { AiActionId } from "../core/ai/prompts.ts";
+import { formatAiError } from "../core/ai/runtime.ts";
 import type { SamplePreset } from "../core/data/samples.ts";
 import type { TemplateItem } from "../core/data/templates.ts";
 import { reverifySelectionScope } from "../core/diff/selection-range.ts";
@@ -90,6 +91,7 @@ export function DesktopShell() {
   const {
     settingsOpen,
     settingsSection,
+    openSettings,
     closeSettings,
     toggleSettings
   } = useSettingsRoute({
@@ -200,11 +202,28 @@ export function DesktopShell() {
           message: outcome.toastMessage,
           dedupeKey: "layout-apply"
         });
+        if (outcome.aiError) {
+          notify({
+            level: "error",
+            title: "AI unavailable",
+            message: formatAiError(outcome.aiError),
+            details: outcome.aiDebug || undefined,
+            action: { label: "Open Settings", onClick: () => openSettings("sec-ai-backend") }
+          });
+        }
+      } catch (err) {
+        setLayoutStatusText("Could not apply layout");
+        notify({
+          level: "error",
+          title: "Layout failed",
+          message: err instanceof Error ? err.message : "Could not apply layout.",
+          dedupeKey: "layout-apply-error"
+        });
       } finally {
         setLayoutBusy(false);
       }
     },
-    [activeNote.body, activeNote.id, activeNote.layoutHeaderLabels, getActiveSurface, layoutBusy, notify, updateNoteLayout]
+    [activeNote.body, activeNote.id, activeNote.layoutHeaderLabels, getActiveSurface, layoutBusy, notify, openSettings, updateNoteLayout]
   );
 
   const handleNewLayoutNote = useCallback(
@@ -265,10 +284,27 @@ export function DesktopShell() {
           dedupeKey: "layout-suggest-none"
         });
       }
+      if (result.aiError) {
+        notify({
+          level: "error",
+          title: "AI unavailable",
+          message: formatAiError(result.aiError),
+          details: result.aiDebug || undefined,
+          action: { label: "Open Settings", onClick: () => openSettings("sec-ai-backend") }
+        });
+      }
+    } catch (err) {
+      setLayoutStatusText("Could not suggest layout");
+      notify({
+        level: "error",
+        title: "Layout suggestion failed",
+        message: err instanceof Error ? err.message : "Could not suggest a layout.",
+        dedupeKey: "layout-suggest-error"
+      });
     } finally {
       setLayoutSuggesting(false);
     }
-  }, [activeLayoutId, activeNote.body, getActiveSurface, layoutBusy, layoutSuggesting, notify]);
+  }, [activeLayoutId, activeNote.body, getActiveSurface, layoutBusy, layoutSuggesting, notify, openSettings]);
 
   const handleRunAi = useCallback(
     (action: AiActionId, explicitScope?: SelectionScope | null, extraParam?: string, explicitBody?: string) => {

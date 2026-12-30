@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { hasLeadingMarkdownH1 } from "../src/core/editor/rich-html.ts";
 import {
   computeIslandVisibility,
   evaluateEdgeBackSwipe,
@@ -140,4 +141,13 @@ test("evaluateEdgeBackSwipe and evaluateHeaderNoteSwipe classify touch swipes sa
   assert.equal(evaluateHeaderNoteSwipe({ dx: 68, dy: -6 }), -1);
   assert.equal(evaluateHeaderNoteSwipe({ dx: 24, dy: 0 }), 0);
   assert.equal(evaluateHeaderNoteSwipe({ dx: 60, dy: 70 }), 0);
+});
+
+test("hasLeadingMarkdownH1 detects leading markdown H1 headings cleanly", () => {
+  assert.equal(hasLeadingMarkdownH1("# Q4 Editorial Workspace Brief\n\nBody"), true);
+  assert.equal(hasLeadingMarkdownH1("\n  \n# Leading Title\nBody"), true);
+  assert.equal(hasLeadingMarkdownH1("## Second-level Heading\nBody"), false);
+  assert.equal(hasLeadingMarkdownH1("Plain first line\n# Later Heading"), false);
+  assert.equal(hasLeadingMarkdownH1("# "), false);
+  assert.equal(hasLeadingMarkdownH1(""), false);
 });

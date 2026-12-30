@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { evaluateHeaderNoteSwipe } from "../../core/motion/phone-shell-math.ts";
 import { Icon } from "../icons.tsx";
 
@@ -59,6 +60,96 @@ export function PhoneTopIsland({
 }: PhoneTopIslandProps) {
   const [aiPopOpen, setAiPopOpen] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const aiTriggerRef = useRef<HTMLButtonElement>(null);
+  const aiDialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!aiBusy && aiPopOpen) setAiPopOpen(false);
+  }, [aiBusy, aiPopOpen]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const raf = requestAnimationFrame(() => {
+      moreMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [moreOpen]);
+
+  useEffect(() => {
+    if (!aiPopOpen) return;
+    const raf = requestAnimationFrame(() => {
+      const first = aiDialogRef.current?.querySelector<HTMLElement>(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      );
+      (first ?? aiDialogRef.current)?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [aiPopOpen]);
+
+  const closeMoreAndRestoreFocus = () => {
+    onCloseMore();
+    requestAnimationFrame(() => moreBtnRef.current?.focus());
+  };
+
+  const closeAiPopAndRestoreFocus = () => {
+    setAiPopOpen(false);
+    requestAnimationFrame(() => aiTriggerRef.current?.focus());
+  };
+
+  const handleMoreMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      closeMoreAndRestoreFocus();
+      return;
+    }
+    const items = Array.from(
+      moreMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []
+    );
+    if (!items.length) return;
+    const currentIdx = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      items[(currentIdx + 1 + items.length) % items.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(currentIdx - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
+
+  const handleAiDialogKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeAiPopAndRestoreFocus();
+      return;
+    }
+    if (e.key !== "Tab" || !aiDialogRef.current) return;
+    const focusables = Array.from(
+      aiDialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === aiDialogRef.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   return (
     <header
@@ -107,8 +198,11 @@ export function PhoneTopIsland({
         {aiBusy && (
           <div className="relative">
             <button
+              ref={aiTriggerRef}
               type="button"
               onClick={() => setAiPopOpen(v => !v)}
+              aria-expanded={aiPopOpen}
+              aria-haspopup="dialog"
               aria-label="AI task in progress"
               className="pnr-glass-island h-11 px-3 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent cursor-pointer"
             >
@@ -120,13 +214,17 @@ export function PhoneTopIsland({
               <>
                 <div
                   aria-hidden="true"
-                  onClick={() => setAiPopOpen(false)}
+                  onClick={closeAiPopAndRestoreFocus}
                   className="fixed inset-0 z-20"
                 />
                 <div
+                  ref={aiDialogRef}
                   role="dialog"
+                  aria-modal="true"
                   aria-label="AI progress"
-                  className="pnr-glass-panel pnr-popover-enter fixed right-3 top-[calc(58px+env(safe-area-inset-top,0px))] z-40 w-[250px] rounded-2xl p-3.5 flex flex-col gap-2.5"
+                  tabIndex={-1}
+                  onKeyDown={handleAiDialogKeyDown}
+                  className="pnr-glass-panel pnr-popover-enter fixed right-3 top-[calc(58px+env(safe-area-inset-top,0px))] z-40 w-[250px] rounded-2xl p-3.5 flex flex-col gap-2.5 focus:outline-none"
                 >
                   <div className="text-[13px] font-semibold text-ink">{aiLabel || "Running AI"}</div>
                   <div className="text-[12.5px] text-muted leading-snug">{aiStatus || "Working…"}</div>
@@ -181,9 +279,11 @@ export function PhoneTopIsland({
           )}
 
           <button
+            ref={moreBtnRef}
             type="button"
             onClick={onToggleMore}
             aria-expanded={moreOpen}
+            aria-haspopup="menu"
             aria-label="More note actions"
             className="h-11 w-10 inline-flex items-center justify-center rounded-full text-ink hover:text-accent transition-colors cursor-pointer"
           >
@@ -194,10 +294,12 @@ export function PhoneTopIsland({
         {/* Floating overflow menu — flat items, icon beside text only */}
         {moreOpen && (
           <>
-            <div aria-hidden="true" onClick={onCloseMore} className="fixed inset-0 z-20" />
+            <div aria-hidden="true" onClick={closeMoreAndRestoreFocus} className="fixed inset-0 z-20" />
             <div
+              ref={moreMenuRef}
               role="menu"
               aria-label="Note actions menu"
+              onKeyDown={handleMoreMenuKeyDown}
               className="pnr-glass-panel pnr-popover-enter fixed right-3 top-[calc(58px+env(safe-area-inset-top,0px))] z-40 w-[236px] rounded-2xl py-2 px-1.5 flex flex-col"
             >
               <button

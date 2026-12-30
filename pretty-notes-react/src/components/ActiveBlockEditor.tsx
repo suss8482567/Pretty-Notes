@@ -102,6 +102,8 @@ export function ActiveBlockEditor({
     }
   };
 
+  const activeSlashItem = slash.open ? slash.items[slash.activeIndex] : undefined;
+
   return (
     <div id="pnr-active-block" className="my-1">
       <textarea
@@ -109,6 +111,9 @@ export function ActiveBlockEditor({
         value={value}
         placeholder={placeholder}
         aria-label="Markdown block editor"
+        aria-controls={slash.open ? "pnr-slash-menu" : undefined}
+        aria-expanded={slash.open ? true : undefined}
+        aria-activedescendant={activeSlashItem ? `pnr-slash-opt-${activeSlashItem.id}` : undefined}
         spellCheck
         onChange={e => {
           const val = e.target.value;

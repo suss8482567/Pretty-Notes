@@ -8,7 +8,7 @@ import {
   normalizeDedupeKey,
   shouldDismissToastBySwipe
 } from "../src/core/data/toast-deck.ts";
-import { createDebouncedSaver } from "../src/core/storage/adapter.ts";
+import { createDebouncedSaver, saveJSON } from "../src/core/storage/adapter.ts";
 import {
   buildStorageBackupJson,
   classifyLocalStorageKey,
@@ -20,7 +20,8 @@ import { GLOBAL_KEYS, NOTE_KEYS } from "../src/core/storage/keys.ts";
 import {
   buildExportMarkdown,
   deriveTitle,
-  extractEditableTitle
+  extractEditableTitle,
+  loadNotesState
 } from "../src/core/storage/notes.ts";
 import {
   computeNoteStats,
@@ -52,7 +53,9 @@ describe("html + lru cache", () => {
 describe("storage adapter + notes helpers", () => {
   it("debounces writes and supports synchronous flush", () => {
     const calls: Array<[string, { count: number }]> = [];
-    const saver = createDebouncedSaver<{ count: number }>("k", 10_000, (k, v) => calls.push([k, v]));
+    const saver = createDebouncedSaver<{ count: number }>("k", 10_000, (k, v) => {
+      calls.push([k, v]);
+    });
     saver.schedule({ count: 1 });
     saver.schedule({ count: 2 });
     assert.equal(saver.hasPending(), true);
@@ -75,6 +78,55 @@ describe("storage adapter + notes helpers", () => {
     assert.equal(extractEditableTitle({ body: "# First Heading\nBody" }), "First Heading");
     assert.equal(buildExportMarkdown({ title: "Doc", body: "Hello" }), "# Doc\n\nHello");
     assert.equal(buildExportMarkdown({ title: "Doc", body: "# Doc\n\nHello" }), "# Doc\n\nHello");
+  });
+
+  it("reports storage write failures on saveJSON and debounced flushes, and deletes legacy draft after migration", t => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    const store = new Map<string, string>([[NOTE_KEYS.legacyDraft, "# Legacy Note\nMigrated body"]]);
+    let failWrites = false;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        get length() {
+          return store.size;
+        },
+        key: (i: number) => [...store.keys()][i] ?? null,
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          if (failWrites) throw new Error("QuotaExceededError");
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        }
+      }
+    });
+    t.after(() => {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, "localStorage", originalDescriptor);
+      } else {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      }
+    });
+
+    const migrated = loadNotesState();
+    assert.equal(migrated.notes[0]?.body, "# Legacy Note\nMigrated body");
+    assert.equal(store.has(NOTE_KEYS.legacyDraft), false);
+    assert.equal(store.has(NOTE_KEYS.notes), true);
+
+    failWrites = true;
+    assert.equal(saveJSON(NOTE_KEYS.notes, []), false);
+
+    const erroredKeys: string[] = [];
+    const failingSaver = createDebouncedSaver<{ count: number }>(
+      "pn_notes",
+      10_000,
+      saveJSON,
+      k => erroredKeys.push(k)
+    );
+    failingSaver.schedule({ count: 3 });
+    assert.equal(failingSaver.flush(), false);
+    assert.deepEqual(erroredKeys, ["pn_notes"]);
   });
 });
 

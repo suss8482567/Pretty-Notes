@@ -189,6 +189,27 @@ export function mergeImportedNotes({
   };
 }
 
+export function resolveImportedCustomTemplates({
+  existingTemplates,
+  importedTemplates,
+  mode
+}: {
+  existingTemplates: readonly CustomTemplate[];
+  importedTemplates: readonly CustomTemplate[] | null | undefined;
+  mode: BackupImportMode;
+}): CustomTemplate[] | null {
+  if (mode === "replace") {
+    return importedTemplates ? [...importedTemplates] : [];
+  }
+  if (!importedTemplates || importedTemplates.length === 0) {
+    return null;
+  }
+  return [
+    ...importedTemplates.filter(t => !existingTemplates.some(ex => ex.id === t.id)),
+    ...existingTemplates
+  ];
+}
+
 export function clearWorkspaceStorage(
   storage: StorageLike | undefined = globalThis.localStorage,
   scope: "notes" | "settings" | "all" = "all"

@@ -31,15 +31,24 @@ export function SettingsStorageSection({
   const [confirmScope, setConfirmScope] = useState<"notes" | "settings" | null>(null);
 
   const refresh = useCallback(async () => {
-    const ls = inspectLocalStorageEntries();
-    setLsEntries(ls.entries);
-    setLsTotalBytes(ls.totalBytes);
+    try {
+      const ls = inspectLocalStorageEntries();
+      setLsEntries(ls.entries);
+      setLsTotalBytes(ls.totalBytes);
 
-    const modelReport = await inspectModelCaches();
-    setModels(modelReport.models);
-    setCacheAvailable(modelReport.cacheAvailable);
-    setStorageEstimate(modelReport.storageEstimate);
-  }, []);
+      const modelReport = await inspectModelCaches();
+      setModels(modelReport.models);
+      setCacheAvailable(modelReport.cacheAvailable);
+      setStorageEstimate(modelReport.storageEstimate);
+    } catch (err) {
+      notify({
+        level: "error",
+        title: "Could not inspect storage",
+        message: err instanceof Error ? err.message : "Browser storage could not be read.",
+        dedupeKey: "storage-inspect-error"
+      });
+    }
+  }, [notify]);
 
   useEffect(() => {
     void refresh();
@@ -66,16 +75,30 @@ export function SettingsStorageSection({
       });
       await refresh();
       onStorageMutated();
+    } catch (err) {
+      notify({
+        level: "error",
+        title: "Could not remove cache",
+        message: err instanceof Error ? err.message : "Failed to clear cached model files."
+      });
     } finally {
       setPurgingId(null);
     }
   };
 
   const handleDeleteKey = (key: string) => {
-    const prev = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+    let prev: string | null = null;
     try {
-      localStorage.removeItem(key);
-    } catch {
+      if (typeof localStorage !== "undefined") {
+        prev = localStorage.getItem(key);
+        localStorage.removeItem(key);
+      }
+    } catch (err) {
+      notify({
+        level: "error",
+        title: `Could not remove "${key}"`,
+        message: err instanceof Error ? err.message : "Browser storage denied access."
+      });
       return;
     }
     if (inspectKey === key) setInspectKey(null);
@@ -92,8 +115,13 @@ export function SettingsStorageSection({
               onClick: () => {
                 try {
                   localStorage.setItem(key, prev);
-                } catch {
-                  // Ignore storage restore errors.
+                } catch (err) {
+                  notify({
+                    level: "error",
+                    title: `Could not restore "${key}"`,
+                    message: err instanceof Error ? err.message : "Browser storage is full or unavailable."
+                  });
+                  return;
                 }
                 void refresh();
                 onStorageMutated();
